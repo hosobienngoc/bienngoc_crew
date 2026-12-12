@@ -41,6 +41,11 @@
   };
   const P_LIMIT_DEFAULT = 5;
 
+  /* Tổng dự kiến của một tàu trong ngày (tiền vé + kayak + nước − tiền thừa). */
+  function tripTotal(v) {
+    const n = (x) => Number(x) || 0;
+    return n(v.ticketGuests === '' || v.ticketGuests == null ? v.guests : v.ticketGuests) * n(v.ticketPrice) + n(v.kayaks) * n(v.kayakPrice) + n(v.water) - n(v.change);
+  }
   const clone = (x) => JSON.parse(JSON.stringify(x));
   const pad = (n) => String(n).padStart(2, '0');
 
@@ -314,7 +319,7 @@
     }
   }
 
-  const api = {
+  const api = { tripTotal,
     ROLE_NAMES, REPORT_ROLES, DEPARTMENTS, LEAVE_TYPES, ATT_CODES, LEAVE_ATT_CODES, STATUS, EMPLOYMENT, TRIP_DEFAULTS, P_LIMIT_DEFAULT,
     clone, pad, todayISO, addDays, monthDays, viDate, weekday, toISO, daysUntil, normRole, splitRoles, qualifications, primaryRole,
     certFor, memberCert, covers, leaveOn, isWorking, byName, byOrder, newTrip, sortMembers, indexBy, tripIssues,

@@ -51,6 +51,9 @@
         h('td', null, alerts(p, today).map(([t, tone]) => badge(t, tone)))))))));
   };
 
+  Views.crew.alerts = alerts;
+  Views.crew.showAlerts = () => Object.assign(filter, { boat: '', q: '', status: 'working', alert: true });
+
   function editor(id) {
     const data = S.view;
     const edit = App.canEdit();

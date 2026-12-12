@@ -19,7 +19,7 @@
   ];
   const num = (x) => Number(x) || 0;
   const money = (x) => x.toLocaleString('vi-VN');
-  const total = (v) => num(v.ticketGuests === '' || v.ticketGuests == null ? v.guests : v.ticketGuests) * num(v.ticketPrice) + num(v.kayaks) * num(v.kayakPrice) + num(v.water) - num(v.change);
+  const total = C.tripTotal;
   const leaveName = (code) => (C.LEAVE_TYPES.find((t) => t[0] === code) || [code, code])[1];
   const missingRoles = (v) => ['Thuyền trưởng', 'Máy trưởng'].filter((r) => !v.crew.some((m) => C.normRole(m.role) === r));
 
@@ -117,6 +117,9 @@
     actions.append(button('Xuất 2 tệp Excel', () => exportFiles(trip, data, crewById), trip.locked || !App.canEdit() ? 'primary' : '', { id: 'export' }));
     root.append(actions);
   };
+
+  /* Trang Tổng quan mở thẳng một ngày. */
+  Views.today.show = (d) => (date = d);
 
   function preview(trip, data, crewById, warnings) {
     return h('div', null,

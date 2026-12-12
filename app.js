@@ -6,6 +6,7 @@
   const S = Store.state;
 
   const MENU = [
+    { id: 'home', label: 'Tổng quan', icon: '📊', roles: ['admin', 'coord', 'staff', 'manager'] },
     { id: 'today', label: 'Danh bạ thuyền viên', short: 'Danh bạ', icon: '⚓', roles: ['admin', 'coord', 'manager'] },
     { id: 'leave', label: 'Báo nghỉ', icon: '📅', roles: ['admin', 'coord', 'staff', 'manager'] },
     { id: 'attendance', label: 'Bảng công', icon: '▦', roles: ['admin', 'coord', 'staff', 'manager'] },
@@ -151,7 +152,7 @@
 
   function accountMenu() {
     modal(S.user.name || S.user.username, h('div.stack', null,
-      h('p.muted', null, `Tài khoản ${S.user.username} · ${C.ROLE_NAMES[S.user.role]} · phiên bản 1.1.0`)),
+      h('p.muted', null, `Tài khoản ${S.user.username} · ${C.ROLE_NAMES[S.user.role]} · phiên bản 1.2.0`)),
     (close) => [
       button('Đổi mật khẩu', () => { close(); changeDialog(); }),
       button('Đăng xuất', async () => {
@@ -226,7 +227,7 @@
         try {
           const r = await Store.login(user.value, pass.value);
           if (r.offline) toast('Đang mở dữ liệu trên máy (không có mạng).', 'warn');
-          app.page = location.hash.slice(1);
+          app.page = 'home';
           root.replaceChildren();
           renderNow();
           Store.sync().then(Store.preloadTemplates);
@@ -271,7 +272,7 @@
 
   async function start() {
     if ('serviceWorker' in navigator && !self.BN_NO_SW) navigator.serviceWorker.register('sw.js').catch(() => {});
-    app.page = location.hash.slice(1);
+    app.page = 'home';
     const resumed = await Store.resume().catch(() => false);
     renderNow();
     if (resumed) Store.sync().then(Store.preloadTemplates);
