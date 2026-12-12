@@ -8,6 +8,7 @@
   const MENU = [
     { id: 'home', label: 'Tổng quan', icon: '📊', roles: ['admin', 'coord', 'staff', 'manager'] },
     { id: 'today', label: 'Danh bạ thuyền viên', short: 'Danh bạ', icon: '⚓', roles: ['admin', 'coord', 'manager'] },
+    { id: 'roster', label: 'Danh bạ thuyền viên', short: 'Danh bạ', icon: '⚓', roles: ['staff'] },
     { id: 'leave', label: 'Báo nghỉ', icon: '📅', roles: ['admin', 'coord', 'staff', 'manager'] },
     { id: 'attendance', label: 'Bảng công', icon: '▦', roles: ['admin', 'coord', 'staff', 'manager'] },
     { id: 'crew', label: 'Hồ sơ thuyền viên', short: 'Hồ sơ', icon: '👤', roles: ['admin', 'coord', 'manager'] },
@@ -59,12 +60,24 @@
     const wrap = root.querySelector('.scroll-x');
     const x = wrap ? [wrap.scrollLeft, wrap.scrollTop] : null;
 
+    // Giữ vị trí đang xem trong khung ảnh danh bạ.
+    const panes = [...root.querySelectorAll('[data-scroll]')].map((el) => [el.dataset.scroll, el.scrollLeft, el.scrollTop]);
     const main = h('main', { id: 'main' });
     const nav = h('nav.tabs', null, items.map((m) =>
       h('button', { type: 'button', class: m.id === app.page ? 'active' : '', onclick: () => app.go(m.id), 'data-page': m.id },
         h('i', { 'aria-hidden': 'true' }, m.icon), h('span.full', null, m.label), h('span.short', null, m.short || m.label), m.id === 'leave' && pendingCount() && app.canEdit() ? h('b.count', null, pendingCount()) : null)));
     root.replaceChildren(...[header(), nav, problems(), main].filter(Boolean));
-    Views[app.page](main);
+    try {
+      Views[app.page](main);
+    } catch (e) {
+      // Không để trắng trang: báo lỗi để người dùng chụp gửi lại.
+      console.error(e);
+      main.append(h('p.note.bad', { id: 'viewError' }, `Trang này bị lỗi hiển thị, hãy chụp màn hình gửi quản trị: ${e.message}`));
+    }
+    for (const [id, left, top] of panes) {
+      const el = root.querySelector(`[data-scroll="${CSS.escape(id)}"]`);
+      if (el) [el.scrollLeft, el.scrollTop] = [left, top];
+    }
 
     if (key) {
       const el = root.querySelector(`[data-k="${CSS.escape(key)}"]`);
@@ -154,7 +167,7 @@
 
   function accountMenu() {
     modal(S.user.name || S.user.username, h('div.stack', null,
-      h('p.muted', null, `Tài khoản ${S.user.username} · ${C.ROLE_NAMES[S.user.role]} · phiên bản 1.3.0`)),
+      h('p.muted', null, `Tài khoản ${S.user.username} · ${C.ROLE_NAMES[S.user.role]} · phiên bản 1.4.0`)),
     (close) => [
       button('Đổi mật khẩu', () => { close(); changeDialog(); }),
       button('Đăng xuất', async () => {

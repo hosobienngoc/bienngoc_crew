@@ -4,7 +4,7 @@
   const { h, select, button, badge, toast, modal, confirmBox } = UI;
   const C = Core;
   const S = Store.state;
-  const images = new Map(); // fileId -> {src, deg, shown, error, loading}
+  const images = new Map(); // fileId -> {src, deg, shown, zoom, error, loading}
   const picks = new Map(); // lựa chọn đang sửa trong bảng duyệt
   const compare = new Map(); // id -> có hiện ảnh cạnh danh sách không
 
@@ -69,7 +69,8 @@
   }
   function load(r) {
     let item = images.get(r.fileId);
-    if (item && !(item.error && S.online)) return item;
+    // Lỗi thì chỉ tải lại khi người dùng bấm "Thử lại"; tự tải lại sẽ làm trang vẽ lại liên tục.
+    if (item) return item;
     item = { loading: true };
     images.set(r.fileId, item);
     Store.call('roster.image', { id: r.id, fileId: r.fileId }).then((res) => {
@@ -79,7 +80,6 @@
     }).catch((e) => {
       item.loading = false;
       item.error = e.message;
-      setTimeout(() => images.get(r.fileId) === item && images.delete(r.fileId), 15000);
       App.render();
     });
     return item;
@@ -87,12 +87,22 @@
   function photo(r, q) {
     if (q) return h('figure.roster-photo', null, h('img', { src: `data:${q.mimeType};base64,${q.base64}`, alt: 'Ảnh danh bạ đang chờ gửi' }), h('figcaption', null, 'Ảnh đang chờ gửi lên máy chủ.'));
     const item = load(r);
-    if (!item.shown) return h('figure.roster-photo', null, h('p.note', { class: item.error ? 'bad' : '' }, item.error ? 'Chưa xem được ảnh: ' + item.error : 'Đang tải ảnh…'));
+    if (item.error) {
+      return h('figure.roster-photo', null, h('p.note.bad', null, 'Chưa xem được ảnh: ' + item.error),
+        button('Thử lại', () => { images.delete(r.fileId); App.render(); }, 'primary', { id: 'photoRetry' }));
+    }
+    if (!item.shown) return h('figure.roster-photo', null, h('p.note', null, 'Đang tải ảnh…'));
+    const scale = item.zoom || 1;
+    const resize = (z) => { item.zoom = Math.min(4, Math.max(1, z)); App.render(); };
+    const img = h('img', { src: item.shown, alt: 'Ảnh danh bạ', 'data-photo': r.id, onclick: () => zoom(item.shown) });
+    img.style.width = scale * 100 + '%';
     return h('figure.roster-photo', null,
       h('div.photo-tools', null,
         button('⟲ Xoay trái', () => show(item, item.deg - 90)), button('⟳ Xoay phải', () => show(item, item.deg + 90)),
-        button('Phóng to', () => zoom(item.shown))),
-      h('img', { src: item.shown, alt: 'Ảnh danh bạ', 'data-photo': r.id, onclick: () => zoom(item.shown) }));
+        button('−', () => resize(scale - 0.5), '', { id: 'zoomOut', 'aria-label': 'Thu nhỏ ảnh', disabled: scale <= 1 }),
+        button('+', () => resize(scale + 0.5), '', { id: 'zoomIn', 'aria-label': 'Phóng to ảnh', disabled: scale >= 4 }),
+        button('Toàn màn hình', () => zoom(item.shown))),
+      h('div.photo-scroll', { 'data-scroll': r.id }, img));
   }
   const zoom = (src) => modal('Ảnh danh bạ', h('div.zoom', null, h('img', { src, alt: 'Ảnh danh bạ phóng to' })), null, { wide: true });
 
@@ -232,6 +242,41 @@
     }
     return { bar, photo: open ? photo(r, q) : null, review: panel };
   }
+
+  /* Tab "Danh bạ thuyền viên" của tài khoản tàu: gửi ảnh và xem danh sách đã chốt. */
+  Views.roster = function (root) {
+    const data = S.view;
+    const boat = data.boats.find((b) => b.id === S.user.boatId);
+    if (!boat) return root.append(h('p.note.warn', null, S.syncing ? 'Đang tải dữ liệu…' : 'Tài khoản chưa được chỉ định tàu.'));
+    const today = C.todayISO();
+    const days = [[today, 'Hôm nay'], [C.addDays(today, 1), 'Ngày mai']];
+    const short = (d) => C.viDate(d).slice(0, 5);
+    const card = (title, sub, ...body) => h('section.card', null, h('div.card-head', null, h('h2', null, title), sub ? h('span.muted', null, sub) : null), body);
+
+    root.append(h('h3.section', null, `Danh bạ thuyền viên — ${boat.name}`));
+    root.append(card('Gửi ảnh danh bạ', 'chụp rõ cả trang, đủ sáng', days.map(([date, label]) => {
+      const state = status(date, boat.id);
+      const r = find(date, boat.id);
+      return h('div.roster-send', { 'data-send': date },
+        h('div.grow', null, h('strong', null, `${label} ${short(date)}`), ' ', state ? badge(state[0], state[1]) : badge('Chưa gửi', ''),
+          r && r.status === 'rejected' && r.note ? h('small.bad', null, 'Điều hành: ' + r.note) : null),
+        r && r.status === 'approved' ? null : uploadButton(date, boat.id, state ? 'Chụp lại' : '📷 Chụp danh bạ', label === 'Hôm nay' && (!state || r?.status === 'rejected') ? 'primary' : ''));
+    })));
+
+    const crewById = C.indexBy(data.crew);
+    for (const [date, label] of days) {
+      const trip = data.trips.find((t) => t.id === date && t.locked);
+      const members = trip && trip.selected.includes(boat.id) ? C.sortMembers(trip.boats[boat.id].crew, crewById) : [];
+      root.append(card(`Danh sách đã chốt ${label.toLowerCase()} ${short(date)}`, members.length ? members.length + ' người' : '',
+        members.length
+          ? h('ol.crew-list', { 'data-list': date }, members.map((m) => h('li', null, h('strong', null, crewById[m.id].name), ' — ' + m.role)))
+          : h('p.muted', null, !trip ? 'Điều hành chưa chốt danh sách.' : trip.selected.includes(boat.id) ? 'Chưa có thuyền viên trong danh sách.' : 'Tàu đỗ.')));
+    }
+
+    const sent = (data.rosters || []).filter((r) => r.boatId === boat.id && r.date < today).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 10);
+    if (sent.length) root.append(card('Ảnh đã gửi trước đây', '', sent.map((r) => h('div.roster-send', null,
+      h('div.grow', null, h('strong', null, C.viDate(r.date))), badge(STATE[r.status][0], STATE[r.status][1])))));
+  };
 
   self.Roster = { section, uploadButton, status, statusBadge, find };
 })();

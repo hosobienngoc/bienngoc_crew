@@ -202,20 +202,6 @@
     return h('div.chart-wrap', null, svg);
   }
 
-  /* Nhân viên tàu: chụp danh bạ gửi Điều hành. */
-  function rosterCard(boat, today) {
-    const rows = [[today, 'Hôm nay'], [C.addDays(today, 1), 'Ngày mai']].map(([date, label]) => {
-      const state = Roster.status(date, boat.id);
-      const r = Roster.find(date, boat.id);
-      const done = r && r.status === 'approved';
-      return h('div.roster-send', { 'data-send': date },
-        h('div.grow', null, h('strong', null, `${label} ${dm(date)}`), ' ', state ? badge(state[0], state[1]) : badge('Chưa gửi', ''),
-          r && r.status === 'rejected' && r.note ? h('small.bad', null, 'Điều hành: ' + r.note) : null),
-        done ? null : Roster.uploadButton(date, boat.id, state ? 'Chụp lại' : '📷 Chụp danh bạ', label === 'Hôm nay' && (!state || r?.status === 'rejected') ? 'primary' : ''));
-    });
-    return card('Gửi ảnh danh bạ', 'chụp rõ cả trang, đủ sáng', rows);
-  }
-
   /* Số tài khoản theo từng loại (chỉ Quản trị, cần mạng). */
   function accounts() {
     if (usersFor !== S.user.username + S.token) {
@@ -254,7 +240,6 @@
     const index = C.attendanceIndex(data);
 
     root.append(h('h3.section', null, boat ? boat.name : 'Tàu chưa được chỉ định'));
-    if (boat) root.append(rosterCard(boat, today));
     root.append(h('div.tiles', null,
       tile('today', !trip ? '—' : trip.selected.includes(S.user.boatId) ? 'Chạy' : 'Đỗ', 'Tàu hôm nay', trip ? '' : 'Chưa chốt danh sách', '', () => App.go('attendance')),
       tile('crew', crew.length, 'Thuyền viên', '', '', () => App.go('attendance')),

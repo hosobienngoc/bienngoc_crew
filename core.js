@@ -36,15 +36,26 @@
   const STATUS = { pending: 'Chờ duyệt', approved: 'Đã duyệt', rejected: 'Từ chối' };
   const EMPLOYMENT = { working: 'Đang làm việc', paused: 'Tạm nghỉ', left: 'Đã nghỉ việc' };
   const TRIP_DEFAULTS = {
-    guests: '', arrival: '11:00', departure: '12:30', route: 'VHL2-Lưu trú', group: '',
+    guests: '', children: '', arrival: '11:00', departure: '12:30', route: 'VHL2-Lưu trú', group: '',
     ticketGuests: '', ticketPrice: '630', kayaks: '', kayakPrice: '160', water: '50', change: '',
   };
   const P_LIMIT_DEFAULT = 5;
 
-  /* Tổng dự kiến của một tàu trong ngày (tiền vé + kayak + nước − tiền thừa). */
+  /* Tiền vé của một tàu: trẻ em (nằm trong số khách đăng ký) tính 80% giá vé người lớn. */
+  const CHILD_PERCENT = 80;
+  function tickets(v) {
+    const n = (x) => Number(x) || 0;
+    const children = n(v.children);
+    const adults = v.ticketGuests === '' || v.ticketGuests == null ? Math.max(0, n(v.guests) - children) : n(v.ticketGuests);
+    const price = n(v.ticketPrice);
+    const childPrice = Math.round(price * CHILD_PERCENT * 10) / 1000;
+    return { adults, price, adultMoney: adults * price, children, childPrice, childMoney: children * childPrice };
+  }
+  /* Tổng dự kiến: vé người lớn + vé trẻ em + kayak + nước − tiền thừa. */
   function tripTotal(v) {
     const n = (x) => Number(x) || 0;
-    return n(v.ticketGuests === '' || v.ticketGuests == null ? v.guests : v.ticketGuests) * n(v.ticketPrice) + n(v.kayaks) * n(v.kayakPrice) + n(v.water) - n(v.change);
+    const t = tickets(v);
+    return t.adultMoney + t.childMoney + n(v.kayaks) * n(v.kayakPrice) + n(v.water) - n(v.change);
   }
   const clone = (x) => JSON.parse(JSON.stringify(x));
 
@@ -252,6 +263,8 @@
       if (!v.arrival || !v.departure) errors.push(`${b.name}: thiếu giờ vào/rời cảng`);
       if (!v.route) errors.push(`${b.name}: thiếu tuyến hành trình`);
       if (v.ticketGuests !== '' && v.ticketGuests != null && !count(v.ticketGuests)) errors.push(`${b.name}: số khách tính vé không hợp lệ`);
+      if (v.children && !count(v.children)) errors.push(`${b.name}: số trẻ em không hợp lệ`);
+      else if (count(v.guests) && Number(v.children || 0) > Number(v.guests)) errors.push(`${b.name}: số trẻ em nhiều hơn số khách đăng ký`);
       if (!v.crew.length) warnings.push(`${b.name}: chưa phân công thuyền viên`);
       for (const role of ['Thuyền trưởng', 'Máy trưởng']) {
         const n = v.crew.filter((m) => normRole(m.role) === role).length;
@@ -408,7 +421,7 @@
     }
   }
 
-  const api = { tripTotal, matchRoster, roleFromText,
+  const api = { tickets, tripTotal, matchRoster, roleFromText,
     ROLE_NAMES, REPORT_ROLES, DEPARTMENTS, LEAVE_TYPES, ATT_CODES, LEAVE_ATT_CODES, STATUS, EMPLOYMENT, TRIP_DEFAULTS, P_LIMIT_DEFAULT,
     clone, pad, todayISO, addDays, monthDays, viDate, weekday, toISO, daysUntil, normRole, splitRoles, qualifications, primaryRole,
     certFor, memberCert, covers, leaveOn, isWorking, byName, byOrder, newTrip, sortMembers, indexBy, tripIssues,

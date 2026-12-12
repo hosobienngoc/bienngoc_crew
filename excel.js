@@ -198,23 +198,90 @@
   }
 
   const MONEY_LABEL = { T18: 'Tàu 18', T20: 'Tàu 20', FE: 'Tàu Fe', SC1: 'Tàu Sc1', SC2: 'Tàu Sc2' };
+  const colName = (n) => String.fromCharCode(64 + n);
+  /* Mẫu "Tiền vé" có 12 cột; chèn 3 cột vé trẻ em (F, G, H) và đẩy các cột sau sang phải. */
+  function addChildColumns(doc) {
+    const styleOf = (row, col) => [...row.getElementsByTagNameNS(NS, 'c')].find((x) => x.getAttribute('r') === col + row.getAttribute('r'))?.getAttribute('s');
+    for (const row of doc.getElementsByTagNameNS(NS, 'sheetData')[0].getElementsByTagNameNS(NS, 'row')) {
+      const r = row.getAttribute('r');
+      row.removeAttribute('spans');
+      for (const cell of [...row.getElementsByTagNameNS(NS, 'c')].reverse()) {
+        const n = colNumber(cell.getAttribute('r'));
+        if (n >= 6) cell.setAttribute('r', colName(n + 3) + r);
+      }
+      const before = [...row.getElementsByTagNameNS(NS, 'c')].find((x) => colNumber(x.getAttribute('r')) > 8);
+      for (const [col, like] of [['F', 'C'], ['G', 'D'], ['H', 'E']]) {
+        const cell = doc.createElementNS(NS, 'c');
+        cell.setAttribute('r', col + r);
+        const s = styleOf(row, like);
+        if (s) cell.setAttribute('s', s);
+        row.insertBefore(cell, before || null);
+      }
+    }
+    const cols = doc.getElementsByTagNameNS(NS, 'cols')[0];
+    if (cols) {
+      for (const col of [...cols.getElementsByTagNameNS(NS, 'col')].reverse()) {
+        const min = Number(col.getAttribute('min'));
+        if (min < 6) continue;
+        col.setAttribute('min', min + 3);
+        col.setAttribute('max', Number(col.getAttribute('max')) + 3);
+      }
+      const after = [...cols.getElementsByTagNameNS(NS, 'col')].find((c) => Number(c.getAttribute('min')) >= 9);
+      [11, 10, 15].forEach((width, i) => {
+        const col = doc.createElementNS(NS, 'col');
+        for (const [k, v] of Object.entries({ min: 6 + i, max: 6 + i, width, customWidth: 1 })) col.setAttribute(k, v);
+        cols.insertBefore(col, after || null);
+      });
+    }
+    for (const m of doc.getElementsByTagNameNS(NS, 'mergeCell')) if (m.getAttribute('ref') === 'A1:J1') m.setAttribute('ref', 'A1:M1');
+    for (const d of doc.getElementsByTagNameNS(NS, 'dimension')) d.setAttribute('ref', 'A1:O9');
+    // Trang rộng hơn: in ngang, vừa một trang theo chiều rộng.
+    for (const p of doc.getElementsByTagNameNS(NS, 'pageSetup')) p.setAttribute('orientation', 'landscape');
+  }
+
+  /* In vừa một trang theo chiều rộng. */
+  function fitToWidth(doc) {
+    const sheet = doc.documentElement;
+    let pr = doc.getElementsByTagNameNS(NS, 'sheetPr')[0];
+    if (!pr) {
+      pr = doc.createElementNS(NS, 'sheetPr');
+      sheet.insertBefore(pr, sheet.firstElementChild);
+    }
+    let fit = pr.getElementsByTagNameNS(NS, 'pageSetUpPr')[0];
+    if (!fit) {
+      fit = doc.createElementNS(NS, 'pageSetUpPr');
+      pr.append(fit);
+    }
+    fit.setAttribute('fitToPage', '1');
+    for (const p of doc.getElementsByTagNameNS(NS, 'pageSetup')) {
+      p.setAttribute('fitToWidth', '1');
+      p.setAttribute('fitToHeight', '0');
+    }
+  }
+
   function fillMoney(doc, ctx) {
+    // Mẫu đang lọc nên dòng Tàu 18 bị ẩn; bỏ lọc để không sót tàu nào.
+    normalizeRows(doc);
+    for (const p of doc.getElementsByTagNameNS(NS, 'sheetPr')) p.removeAttribute('filterMode');
+    addChildColumns(doc);
+    fitToWidth(doc);
     setCell(doc, 'A1', 'TIỀN VÉ NGÀY ' + ddmmyyyy(ctx.date));
+    const head = ['Tàu', 'Tên Đoàn', 'Người lớn', 'ĐG vé', 'Tiền vé NL', 'Trẻ em', 'ĐG vé TE', 'Tiền vé TE', 'Số kayak', 'ĐG vé', 'Tổng tiền kayak', 'Bình nước', 'Tổng thành tiền', 'Tiền thừa', 'Thực ứng'];
+    head.forEach((text, j) => setCell(doc, colName(j + 1) + '2', text));
     ctx.boats.slice(0, 5).forEach((b, i) => {
       const r = i + 3;
-      for (const col of 'ABCDEFGHIJKL') setCell(doc, col + r, '');
+      for (const col of 'ABCDEFGHIJKLMNO') setCell(doc, col + r, '');
       if (!ctx.trip.selected.includes(b.id)) return;
       const v = ctx.trip.boats[b.id];
       const n = (x) => Number(x) || 0;
-      const tc = v.ticketGuests === '' ? n(v.guests) : n(v.ticketGuests);
-      const ticket = tc * n(v.ticketPrice);
+      const t = C.tickets(v);
       const kayak = n(v.kayaks) * n(v.kayakPrice);
-      const total = ticket + kayak + n(v.water);
-      const vals = [MONEY_LABEL[b.id] || b.name, v.group, tc, n(v.ticketPrice), ticket, n(v.kayaks), n(v.kayakPrice), kayak, n(v.water), total, n(v.change), total - n(v.change)];
-      'ABCDEFGHIJKL'.split('').forEach((col, j) => setCell(doc, col + r, vals[j]));
+      const total = t.adultMoney + t.childMoney + kayak + n(v.water);
+      const vals = [MONEY_LABEL[b.id] || b.name, v.group, t.adults, t.price, t.adultMoney, t.children, t.childPrice, t.childMoney, n(v.kayaks), n(v.kayakPrice), kayak, n(v.water), total, n(v.change), total - n(v.change)];
+      'ABCDEFGHIJKLMNO'.split('').forEach((col, j) => setCell(doc, col + r, vals[j]));
     });
-    setCell(doc, 'L8', '');
-    setCell(doc, 'L9', '');
+    setCell(doc, 'O8', '');
+    setCell(doc, 'O9', '');
   }
 
   async function build(kind, template, ctx) {

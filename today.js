@@ -12,8 +12,9 @@
     ['group', 'Tên đoàn', 'text', 'wide'],
     ['arrival', 'Giờ vào cảng', 'time'], ['departure', 'Giờ rời cảng', 'time'],
     ['route', 'Tuyến hành trình', 'text', 'wide'],
-    ['guests', 'Số khách đăng ký', 'number'], ['ticketGuests', 'Số khách tính vé', 'number', '', 'Bỏ trống = số khách đăng ký'],
-    ['ticketPrice', 'Đơn giá vé', 'number'], ['kayaks', 'Số kayak', 'number'],
+    ['guests', 'Số khách đăng ký', 'number', '', 'Gồm cả trẻ em'], ['children', 'Trong đó trẻ em', 'number', '', 'Vé bằng 80% người lớn'],
+    ['ticketGuests', 'Người lớn tính vé', 'number', '', 'Bỏ trống = khách trừ trẻ em'],
+    ['ticketPrice', 'Đơn giá vé người lớn', 'number'], ['kayaks', 'Số kayak', 'number'],
     ['kayakPrice', 'Đơn giá kayak', 'number'], ['water', 'Tiền bình nước', 'number'],
     ['change', 'Tiền thừa', 'number'],
   ];
@@ -87,7 +88,8 @@
         const crew = on ? crewPanel(b, ctx) : null;
         const ops = on ? opsPanel(b, ctx) : null;
         root.append(roster.photo
-          ? h('div.boat-detail.compare', { 'data-detail': b.id }, roster.photo, h('div.beside', null, roster.review, crew), ops)
+          // Ảnh chỉ dính theo trong khối đối chiếu, không trôi đè lên phần vận hành bên dưới.
+          ? h('div.boat-detail.compare', { 'data-detail': b.id }, h('div.compare-top', null, roster.photo, h('div.beside', null, roster.review, crew)), ops)
           : h('div.boat-detail', { 'data-detail': b.id }, roster.review ? h('div.full', null, roster.review) : null, crew, ops));
       }
     } else root.append(h('p.note.warn', null, 'Chưa chọn tàu nào chạy trong ngày.'));
@@ -97,11 +99,12 @@
     const pendingLeaves = data.leaves.filter((l) => l.status === 'pending');
     const guests = running.reduce((n, b) => n + num(trip.boats[b.id].guests), 0);
     const sum = running.reduce((n, b) => n + total(trip.boats[b.id]), 0);
+    const children = running.reduce((n, b) => n + num(trip.boats[b.id].children), 0);
     const stat = (value, label) => h('span', null, h('b', null, value), ' ' + label);
     root.append(h('section.card.summary', null,
       h('div.card-head', null, h('h2', null, '4. Tổng hợp, kiểm tra và xuất tệp'),
         pendingLeaves.length && App.canEdit() ? button(`${pendingLeaves.length} đơn nghỉ chờ duyệt →`, () => App.go('leave'), 'warn') : null),
-      h('div.stats', null, stat(running.length, 'tàu chạy'), stat(assigned.size, 'người đi tàu'), stat(idle.length, 'chưa bố trí'), stat(onLeave.length, 'người nghỉ'), stat(money(guests), 'khách đăng ký'), stat(money(sum), 'tổng dự kiến')),
+      h('div.stats', null, stat(running.length, 'tàu chạy'), stat(assigned.size, 'người đi tàu'), stat(idle.length, 'chưa bố trí'), stat(onLeave.length, 'người nghỉ'), stat(money(guests), 'khách đăng ký'), stat(money(children), 'trẻ em'), stat(money(sum), 'tổng dự kiến')),
       issues.errors.length ? h('ul.issues.bad', null, issues.errors.map((x) => h('li', null, x))) : null,
       issues.warnings.length ? h('ul.issues.warn', null, issues.warnings.map((x) => h('li', null, x))) : null,
       !issues.errors.length && !issues.warnings.length ? h('p.note.ok', null, 'Dữ liệu đầy đủ, sẵn sàng chốt và xuất tệp.') : null));
@@ -136,7 +139,7 @@
     return h('div', null,
       warnings.length ? h('ul.issues.warn', null, warnings.map((x) => h('li', null, x))) : null,
       data.boats.filter((b) => trip.selected.includes(b.id)).map((b) => h('div', null,
-        h('h3', null, `${b.name} · ${trip.boats[b.id].guests} khách · ${trip.boats[b.id].crew.length} thuyền viên`),
+        h('h3', null, `${b.name} · ${trip.boats[b.id].guests} khách${num(trip.boats[b.id].children) ? ` (${trip.boats[b.id].children} trẻ em)` : ''} · ${trip.boats[b.id].crew.length} thuyền viên`),
         h('ol', null, C.sortMembers(trip.boats[b.id].crew, crewById).map((m) => h('li', null, `${crewById[m.id].name} — ${m.role}`))))));
   }
 
@@ -159,7 +162,7 @@
 
   function textInput(b, ctx, name, type, key, cls, label) {
     return h('input', {
-      type, value: ctx.trip.boats[b.id][name], 'data-k': key, disabled: !ctx.editable, class: cls || null,
+      type, value: ctx.trip.boats[b.id][name] ?? '', 'data-k': key, disabled: !ctx.editable, class: cls || null,
       min: type === 'number' ? 0 : null, inputmode: type === 'number' ? 'numeric' : null, 'aria-label': label || null,
       onchange: (e) => ctx.save((t) => (t.boats[b.id][name] = e.target.value)),
     });
@@ -188,6 +191,7 @@
     const missing = missingRoles(v);
     card.append(
       field('Số khách đăng ký', textInput(b, ctx, 'guests', 'number', b.id + '.guests', 'guests' + (v.guests === '' ? ' missing' : ''))),
+      field('Trong đó trẻ em', textInput(b, ctx, 'children', 'number', b.id + '.children', 'children')),
       h('small', null, `${v.crew.filter((m) => ctx.crewById[m.id]).length} thuyền viên`),
       h('small.bad', null, missing.length ? 'Thiếu ' + missing.join(', ').toLowerCase() : ''),
       Roster.statusBadge(date, b.id) || '');
@@ -320,6 +324,12 @@
           : h('p.muted', null, 'Không có thuyền viên báo nghỉ.')));
   }
 
+  function ticketLine(v) {
+    const t = C.tickets(v);
+    const line = (label, count, price, sum) => h('span', null, `${label}: ${money(count)} × ${money(price)} = `, h('b', null, money(sum)));
+    return h('div.ticket-lines', null, line('Vé người lớn', t.adults, t.price, t.adultMoney), line('Vé trẻ em', t.children, t.childPrice, t.childMoney));
+  }
+
   function opsPanel(b, ctx) {
     const v = ctx.trip.boats[b.id];
     return h('section.card.ops-panel', null,
@@ -327,6 +337,7 @@
       h('div.ops', null,
         OPS.map(([name, label, type, cls, hint]) => h('label.field', { class: cls || '' }, h('span', null, label),
           textInput(b, ctx, name, type, `${b.id}.ops.${name}`, name === 'guests' && v.guests === '' ? 'missing' : ''), hint ? h('small', null, hint) : null)),
-        h('div.field.total', null, h('span', null, 'Tổng dự kiến'), h('output', { 'data-total': b.id }, money(total(v))))));
+        h('div.field.total', null, h('span', null, 'Tổng dự kiến'), h('output', { 'data-total': b.id }, money(total(v))))),
+      ticketLine(v));
   }
 })();

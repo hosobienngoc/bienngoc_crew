@@ -113,7 +113,7 @@
       for (const [bid, v] of Object.entries(d.data || {})) {
         const boat = {};
         for (const k of Object.keys(C.TRIP_DEFAULTS)) boat[k] = String(v[k] ?? '');
-        for (const k of ['guests', 'ticketGuests', 'ticketPrice', 'kayaks', 'kayakPrice', 'water', 'change']) {
+        for (const k of ['guests', 'children', 'ticketGuests', 'ticketPrice', 'kayaks', 'kayakPrice', 'water', 'change']) {
           if (boat[k] !== '' && !(Number(boat[k]) >= 0)) boat[k] = '';
         }
         boat.crew = (v.crew || []).filter((id) => crewById[cleanId(id)]).map((id) => {
