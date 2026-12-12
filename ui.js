@@ -80,6 +80,21 @@
     }, 3000);
   }
 
-  self.UI = { h, select, field, button, badge, toast, modal, confirmBox, download };
+  /* Thu nhỏ ảnh về tối đa maxSide và xoay đúng chiều chụp, trả về JPEG. */
+  async function readImage(file, maxSide) {
+    const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' }).catch(() => {
+      throw new Error('Không đọc được ảnh này. Hãy dùng ảnh JPG hoặc PNG.');
+    });
+    const k = Math.min(1, maxSide / Math.max(bmp.width, bmp.height));
+    const canvas = h('canvas', { width: Math.round(bmp.width * k), height: Math.round(bmp.height * k) });
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(bmp, 0, 0, canvas.width, canvas.height);
+    const url = canvas.toDataURL('image/jpeg', 0.85);
+    return { mimeType: 'image/jpeg', base64: url.slice(url.indexOf(',') + 1) };
+  }
+
+  self.UI = { readImage, h, select, field, button, badge, toast, modal, confirmBox, download };
   self.Views = {};
 })();

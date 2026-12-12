@@ -1,7 +1,7 @@
 /* Lưu sẵn mã ứng dụng để mở được khi mất mạng. Dữ liệu nhân sự KHÔNG nằm trong bộ đệm này. */
-const VERSION = 'bn-1.2.0';
+const VERSION = 'bn-1.3.0';
 const FILES = ['./', 'index.html', 'app.css', 'config.js', 'jszip.min.js', 'core.js', 'excel.js', 'import.js', 'store.js', 'ui.js', 'app.js',
-  'dashboard.js', 'today.js', 'leave.js', 'attendance.js', 'crew.js', 'admin.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'logo.png', 'mark.png'];
+  'dashboard.js', 'roster.js', 'today.js', 'leave.js', 'attendance.js', 'crew.js', 'admin.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'logo.png', 'mark.png'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(VERSION).then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting()));

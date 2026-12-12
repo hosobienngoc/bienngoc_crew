@@ -33,7 +33,8 @@
   };
 
   /* ---------- Trạng thái ---------- */
-  const emptyData = () => ({ boats: [], crew: [], trips: [], leaves: [], adjust: [], settings: [], images: [] });
+  const emptyData = () => ({ boats: [], crew: [], trips: [], leaves: [], adjust: [], settings: [], images: [], rosters: [] });
+  const isUpload = (o) => o.type === 'image.upload' || o.type === 'roster.upload';
   const state = {
     user: null, token: '', base: emptyData(), view: emptyData(), rev: -1, stamp: '', from: '',
     outbox: [], online: navigator.onLine, syncing: false, lastSync: 0, error: '', version: 0,
@@ -199,6 +200,7 @@
   /* ---------- Thay đổi và đồng bộ ---------- */
   function rebuild() {
     const view = C.clone(state.base);
+    view.rosters = view.rosters || [];
     for (const op of state.outbox) {
       if (op.status === 'queued' || op.status === 'sending') C.applyOp(view, op, state.user);
     }
@@ -219,12 +221,14 @@
   async function change(ops) {
     for (const input of [].concat(ops)) {
       const op = Object.assign({ opId: newId('op'), status: 'queued', at: Date.now() }, input);
-      if (op.type === 'image.upload') {
+      if (isUpload(op)) {
+        // Ảnh danh bạ mới thay ảnh cũ còn chưa gửi của cùng ngày, cùng tàu.
+        if (op.type === 'roster.upload') state.outbox = state.outbox.filter((o) => !(o.type === 'roster.upload' && o.date === op.date && o.boatId === op.boatId && o.status !== 'sending'));
         state.outbox.push(op);
         continue;
       }
       const target = C.opTarget(op).join('/');
-      const sameKey = state.outbox.filter((o) => o.status === 'queued' && o.type !== 'image.upload' && C.opTarget(o).join('/') === target);
+      const sameKey = state.outbox.filter((o) => o.status === 'queued' && !isUpload(o) && C.opTarget(o).join('/') === target);
       const last = sameKey[sameKey.length - 1];
       if (op.type === 'leave.delete' && sameKey.length && sameKey[0].type === 'leave.save' && sameKey[0].base === 0) {
         state.outbox = state.outbox.filter((o) => !sameKey.includes(o));
@@ -249,7 +253,7 @@
   }
   function rebase(table, id, from, to) {
     for (const o of state.outbox) {
-      if (o.status !== 'queued' || o.type === 'image.upload') continue;
+      if (o.status !== 'queued' || isUpload(o)) continue;
       const [t, i] = C.opTarget(o);
       if (t === table && i === id && o.base === from) o.base = to;
     }
@@ -257,7 +261,7 @@
 
   async function pushOps() {
     for (let round = 0; round < 10; round++) {
-      const batch = state.outbox.filter((o) => o.status === 'queued' && o.type !== 'image.upload').slice(0, 100);
+      const batch = state.outbox.filter((o) => o.status === 'queued' && !isUpload(o)).slice(0, 100);
       if (!batch.length) return;
       batch.forEach((o) => (o.status = 'sending'));
       let res;
@@ -317,6 +321,28 @@
     }
   }
 
+  async function pushRosters() {
+    for (const op of state.outbox.filter((o) => o.type === 'roster.upload' && o.status === 'queued')) {
+      op.status = 'sending';
+      try {
+        const res = await call('roster.upload', { opId: op.opId, date: op.date, boatId: op.boatId, mimeType: op.mimeType, base64: op.base64 });
+        const i = state.outbox.indexOf(op);
+        if (i >= 0) state.outbox.splice(i, 1);
+        state.base.rosters = (state.base.rosters || []).filter((r) => r.id !== res.roster.id).concat([res.roster]);
+        rebuild();
+        api.onNote('Đã gửi ảnh danh bạ.', 'ok');
+      } catch (e) {
+        if (e.code !== 'REJECT' && e.code !== 'BAD') {
+          op.status = 'queued';
+          throw e;
+        }
+        op.status = 'rejected';
+        op.message = e.code === 'BAD' ? 'Máy chủ chưa được cập nhật để nhận ảnh danh bạ.' : e.message;
+      }
+      await saveOutbox();
+    }
+  }
+
   async function pull(from) {
     const res = await call('pull', { rev: from ? -1 : state.rev, stamp: state.stamp, from: from || state.from || undefined });
     state.user = res.user;
@@ -350,6 +376,7 @@
         const before = state.outbox.length;
         await pushOps();
         await pushImages();
+        await pushRosters();
         changed = before !== state.outbox.length || state.outbox.some((o) => o.status !== 'queued');
         changed = (await pull(from)) || changed;
         state.lastSync = Date.now();

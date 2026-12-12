@@ -23,8 +23,8 @@
     h('thead', null, h('tr', null, head.map((x) => h('th', null, x)))),
     h('tbody', null, rows.map((r) => h('tr', null, r.map((x) => h('td', null, x)))))));
 
-  const openDay = (date) => () => {
-    Views.today.show(date);
+  const openDay = (date, boatId) => () => {
+    Views.today.show(date, boatId);
     App.go('today');
   };
 
@@ -78,10 +78,14 @@
     const state = !day ? 'Chưa lập' : day.trip.locked ? 'Đã chốt' : 'Bản nháp';
     const showAlerts = () => { Views.crew.showAlerts(); App.go('crew'); };
 
+    const photos = data.boats.map((b) => ({ b, r: Roster.find(today, b.id) })).filter((x) => x.r);
+    const waiting = (data.rosters || []).filter((r) => r.status === 'pending' && r.date >= C.addDays(today, -7)).sort((a, b) => a.date.localeCompare(b.date));
+
     root.append(h('h3.section', null, 'Hôm nay'));
     root.append(h('div.tiles', null,
       tile('boats', day ? `${day.running.length}/${data.boats.length}` : '—', 'Tàu chạy', state, !day || !day.trip.locked ? 'warn' : 'ok', openDay(today)),
       tile('guests', day ? fmt(day.guests) : '—', 'Khách đăng ký', day ? 'Tổng dự kiến ' + fmt(day.total) : '', '', openDay(today)),
+      tile('rosters', `${photos.length}/${data.boats.length}`, 'Ảnh danh bạ đã gửi', waiting.length ? `${waiting.length} ảnh chờ duyệt` : '', waiting.length ? 'warn' : '', openDay(today, photos[0]?.b.id)),
       tile('crew', day ? day.crew.size : '—', 'Thuyền viên đi tàu', `trên ${working.length} người đang làm việc`, '', openDay(today)),
       tile('leave', onLeave.length, 'Đang nghỉ', '', '', () => App.go('leave')),
       tile('pending', pending.length, 'Đơn nghỉ chờ duyệt', '', pending.length ? 'warn' : '', () => App.go('leave')),
@@ -90,6 +94,10 @@
     /* Việc cần làm */
     const todo = [];
     const add = (text, label, action) => todo.push(h('li', null, h('span', null, text), button(label, action)));
+    for (const r of waiting) {
+      const b = data.boats.find((x) => x.id === r.boatId);
+      if (b) add(`Ảnh danh bạ ${b.name} ngày ${dm(r.date)} đang chờ duyệt.`, edit ? 'Đối chiếu' : 'Xem', openDay(r.date, b.id));
+    }
     const tomorrow = C.addDays(today, 1);
     const next = data.trips.find((t) => t.id === tomorrow);
     if (!day || !day.trip.locked) add(day ? 'Danh sách hôm nay chưa chốt.' : 'Chưa lập danh sách hôm nay.', edit ? 'Mở danh sách' : 'Xem', openDay(today));
@@ -194,6 +202,20 @@
     return h('div.chart-wrap', null, svg);
   }
 
+  /* Nhân viên tàu: chụp danh bạ gửi Điều hành. */
+  function rosterCard(boat, today) {
+    const rows = [[today, 'Hôm nay'], [C.addDays(today, 1), 'Ngày mai']].map(([date, label]) => {
+      const state = Roster.status(date, boat.id);
+      const r = Roster.find(date, boat.id);
+      const done = r && r.status === 'approved';
+      return h('div.roster-send', { 'data-send': date },
+        h('div.grow', null, h('strong', null, `${label} ${dm(date)}`), ' ', state ? badge(state[0], state[1]) : badge('Chưa gửi', ''),
+          r && r.status === 'rejected' && r.note ? h('small.bad', null, 'Điều hành: ' + r.note) : null),
+        done ? null : Roster.uploadButton(date, boat.id, state ? 'Chụp lại' : '📷 Chụp danh bạ', label === 'Hôm nay' && (!state || r?.status === 'rejected') ? 'primary' : ''));
+    });
+    return card('Gửi ảnh danh bạ', 'chụp rõ cả trang, đủ sáng', rows);
+  }
+
   /* Số tài khoản theo từng loại (chỉ Quản trị, cần mạng). */
   function accounts() {
     if (usersFor !== S.user.username + S.token) {
@@ -232,6 +254,7 @@
     const index = C.attendanceIndex(data);
 
     root.append(h('h3.section', null, boat ? boat.name : 'Tàu chưa được chỉ định'));
+    if (boat) root.append(rosterCard(boat, today));
     root.append(h('div.tiles', null,
       tile('today', !trip ? '—' : trip.selected.includes(S.user.boatId) ? 'Chạy' : 'Đỗ', 'Tàu hôm nay', trip ? '' : 'Chưa chốt danh sách', '', () => App.go('attendance')),
       tile('crew', crew.length, 'Thuyền viên', '', '', () => App.go('attendance')),

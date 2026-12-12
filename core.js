@@ -47,6 +47,89 @@
     return n(v.ticketGuests === '' || v.ticketGuests == null ? v.guests : v.ticketGuests) * n(v.ticketPrice) + n(v.kayaks) * n(v.kayakPrice) + n(v.water) - n(v.change);
   }
   const clone = (x) => JSON.parse(JSON.stringify(x));
+
+  /* ---------- Ghép danh bạ đọc từ ảnh với hồ sơ ---------- */
+  const plain = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[đĐ]/g, 'd').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  function nameTokens(s) {
+    return plain(s).split(' ').filter(Boolean).map((t, i) => (i === 0 && t === 'ng' ? 'nguyen' : i > 0 && t === 'v' ? 'van' : t));
+  }
+  function distance(a, b) {
+    let prev = Array.from({ length: b.length + 1 }, (_, i) => i);
+    for (let i = 1; i <= a.length; i++) {
+      const next = [i];
+      for (let j = 1; j <= b.length; j++) next[j] = Math.min(prev[j] + 1, next[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      prev = next;
+    }
+    return prev[b.length];
+  }
+  const alike = (a, b) => (a && b ? 1 - distance(a, b) / Math.max(a.length, b.length) : 0);
+  function nameLikeness(a, b) {
+    const x = nameTokens(a);
+    const y = nameTokens(b);
+    if (!x.length || !y.length) return 0;
+    return 0.6 * alike(x.join(' '), y.join(' ')) + 0.4 * alike(x[x.length - 1], y[y.length - 1]);
+  }
+  /* Phần số đầu tiên của số bằng, bỏ số 0 ở đầu ("00005253 T2" -> "5253"). */
+  const licence = (s) => (String(s || '').replace(/(\d) (?=\d)/g, '$1').match(/\d+/) || [''])[0].replace(/^0+/, '');
+  /* Chức danh viết tay -> chức danh chuẩn. */
+  function roleFromText(s) {
+    const t = plain(s);
+    if (!t) return '';
+    if (/may.*truong/.test(t)) return 'Máy trưởng';
+    if (/may.*(pho|fo)\b|\b(pho|fo)\b.*may/.test(t)) return 'Máy phó';
+    if (/tho may|^t may/.test(t)) return 'Thợ máy';
+    if (/thuy thu/.test(t)) return 'Thủy thủ';
+    if (/phuc vu/.test(t)) return 'Phục vụ';
+    if (/^(thuyen |t ?)truong/.test(t)) return 'Thuyền trưởng';
+    if (/^(thuyen |t ?)(pho|fo)/.test(t)) return 'Thuyền phó';
+    return '';
+  }
+  /*
+   * Mỗi dòng đọc được -> {row, personId, level: 'sure' | 'check' | 'none', role, certId}.
+   * Ưu tiên số bằng, rồi họ tên, năm sinh, tàu mặc định. Mỗi hồ sơ chỉ dùng cho một dòng.
+   */
+  function matchRoster(rows, crew, boatId) {
+    const pairs = [];
+    rows.forEach((row, i) => {
+      const number = licence(row.number);
+      const year = (String(row.birthYear || '').match(/(19|20)\d\d/) || [''])[0];
+      for (const p of crew) {
+        if ((p.employmentStatus || 'working') === 'left') continue;
+        const numbers = [...(p.certificates || []).map((c) => licence(c.number)), licence(p.certificate)].filter(Boolean);
+        const exact = number.length >= 3 && numbers.includes(number);
+        const close = !exact && number.length >= 4 && numbers.some((n) => Math.abs(n.length - number.length) <= 1 && distance(n, number) === 1);
+        const name = nameLikeness(row.name, p.name);
+        const born = !!year && String(p.dob || '').includes(year);
+        // Không có số bằng làm chứng thì tên phải gần như trùng, hoặc khá giống và đúng năm sinh.
+        // Thà để trống cho điều hành chọn còn hơn chọn sẵn nhầm người.
+        if (exact ? false : close ? name < 0.6 : !(name >= 0.9 || (name >= 0.75 && born))) continue;
+        const score = (exact ? (name >= 0.6 ? 45 : 35) : close ? 15 : 0) + name * 60 + (born ? 15 : 0) + (p.boatId === boatId ? 4 : 0);
+        if (score < 40) continue;
+        const sure = (exact && name >= 0.6) || (name >= 0.9 && (born || close || !number)) || (name >= 0.75 && born && close);
+        // Năm sinh lệch thì không đánh dấu xanh, để điều hành nhìn lại.
+        const dobYear = (String(p.dob || '').match(/(19|20)\d\d/) || [''])[0];
+        pairs.push({ i, p, score, sure: sure && !(year && dobYear && year !== dobYear) });
+      }
+    });
+    pairs.sort((a, b) => b.score - a.score);
+    const byRow = [];
+    const used = new Set();
+    for (const x of pairs) {
+      if (byRow[x.i] || used.has(x.p.id)) continue;
+      byRow[x.i] = x;
+      used.add(x.p.id);
+    }
+    return rows.map((row, i) => {
+      const m = byRow[i];
+      const role = roleFromText(row.position) || (m ? primaryRole(m.p) : '') || 'Phục vụ';
+      const number = licence(row.number);
+      const cert = m && number && (m.p.certificates || []).find((c) => c.id && licence(c.number) === number && (c.roles || []).map(normRole).includes(role));
+      // Số bằng trên ảnh trùng hồ sơ của người khác: phải xem lại.
+      const owner = number.length >= 3 && crew.find((p) => [...(p.certificates || []).map((c) => c.number), p.certificate].some((n) => licence(n) === number));
+      const numberOf = owner && (!m || (owner.id !== m.p.id && ![...(m.p.certificates || []).map((c) => c.number), m.p.certificate].some((n) => licence(n) === number))) ? owner.name : '';
+      return { row, personId: m ? m.p.id : '', level: m ? (m.sure && !numberOf ? 'sure' : 'check') : 'none', role, certId: cert ? cert.id : '', numberOf };
+    });
+  }
   const pad = (n) => String(n).padStart(2, '0');
 
   function todayISO(now) {
@@ -297,6 +380,11 @@
         else upsert(data.adjust, keepV(data.adjust, { id, date: op.date, personId: op.personId, code: op.code, reason: op.reason || '' }));
         break;
       }
+      case 'roster.decide': {
+        const r = (data.rosters || []).find((x) => x.id === op.id);
+        if (r) Object.assign(r, { status: op.decision, note: op.note || '', decidedBy: user.username });
+        break;
+      }
       case 'quota.set':
         upsert(data.settings, keepV(data.settings, { id: 'quota:' + op.month, value: Number(op.value) }));
         break;
@@ -313,13 +401,14 @@
       case 'leave.save': return ['leaves', op.record.id];
       case 'leave.delete':
       case 'leave.decide': return ['leaves', op.id];
+      case 'roster.decide': return ['rosters', op.id];
       case 'adjust.set': return ['adjust', op.date + '|' + op.personId];
       case 'quota.set': return ['settings', 'quota:' + op.month];
       default: return ['', ''];
     }
   }
 
-  const api = { tripTotal,
+  const api = { tripTotal, matchRoster, roleFromText,
     ROLE_NAMES, REPORT_ROLES, DEPARTMENTS, LEAVE_TYPES, ATT_CODES, LEAVE_ATT_CODES, STATUS, EMPLOYMENT, TRIP_DEFAULTS, P_LIMIT_DEFAULT,
     clone, pad, todayISO, addDays, monthDays, viDate, weekday, toISO, daysUntil, normRole, splitRoles, qualifications, primaryRole,
     certFor, memberCert, covers, leaveOn, isWorking, byName, byOrder, newTrip, sortMembers, indexBy, tripIssues,

@@ -189,6 +189,38 @@
     } }, h('summary', null, 'Nhật ký thao tác (300 dòng gần nhất)'), list);
   }
 
+  /* Đọc ảnh danh bạ bằng Gemini: lưu mã khoá trên máy chủ. */
+  let ai = null;
+  async function aiLoad() {
+    ai = { loading: true };
+    try {
+      ai = await Store.call('ai.status');
+    } catch (e) {
+      ai = { error: e.message };
+    }
+    App.render();
+  }
+  function aiCard() {
+    if (!ai) aiLoad();
+    const key = h('input', { type: 'password', id: 'aiKey', 'data-k': 'ai.key', autocomplete: 'off', placeholder: 'Dán mã khoá (API key)' });
+    const send = async (value) => {
+      try {
+        ai = await Store.call('ai.save', { key: value });
+        toast(ai.configured ? 'Đã bật đọc ảnh danh bạ.' : 'Đã tắt đọc ảnh.', 'ok');
+        App.render();
+      } catch (e) {
+        toast(e.message, 'bad');
+      }
+    };
+    return h('section.card', { id: 'aiCard' },
+      h('div.card-head', null, h('h2', null, 'Đọc ảnh danh bạ tự động'),
+        !ai || ai.loading ? badge('Đang kiểm tra…', '') : ai.error ? badge(ai.error, 'bad') : ai.configured ? badge('Đang bật', 'ok') : badge('Chưa bật', 'warn')),
+      h('p.muted', null, 'Dùng Google Gemini. Lấy mã khoá tại aistudio.google.com bằng tài khoản hệ thống, rồi dán vào đây. Mã khoá chỉ lưu trên máy chủ.'),
+      h('p.note.warn', null, 'Ảnh danh bạ có thông tin cá nhân. Nên bật thanh toán (billing) cho mã khoá: theo điều khoản của Google, ở gói miễn phí nội dung gửi lên có thể được dùng để cải thiện sản phẩm và có người xem lại.'),
+      h('div.toolbar', null, key, button('Lưu mã khoá', () => key.value.trim() && send(key.value.trim()), 'primary', { id: 'aiSave' }),
+        ai && ai.configured ? button('Tắt đọc ảnh', () => send(''), '', { id: 'aiOff' }) : null));
+  }
+
   Views.admin = function (root) {
     if (!S.online || !S.token) {
       root.append(h('p.note.warn', null, 'Trang Quản trị cần có mạng.'));
@@ -196,11 +228,12 @@
     }
     // Giữ nguyên khung nạp dữ liệu khi trang vẽ lại để không mất tệp đã chọn.
     importNode = importNode || importCard();
-    root.append(usersCard(), importNode, boatsCard(), logCard());
+    root.append(usersCard(), aiCard(), importNode, boatsCard(), logCard());
   };
   Store.on((reason) => {
     if (reason === 'logout') {
       users = null;
+      ai = null;
       importNode = null;
     }
   });

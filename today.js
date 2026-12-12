@@ -37,13 +37,14 @@
     const editable = App.canEdit() && !trip.locked && (!S.from || date >= S.from);
     const crewById = C.indexBy(data.crew);
     const running = data.boats.filter((b) => trip.selected.includes(b.id));
-    if (active !== 'all' && !running.some((b) => b.id === active)) active = running[0]?.id || '';
+    const shown = data.boats.filter((b) => trip.selected.includes(b.id) || Roster.status(date, b.id));
+    if (active !== 'all' && !shown.some((b) => b.id === active)) active = running[0]?.id || shown[0]?.id || '';
 
     const save = (change) => {
       change(trip);
       const rec = C.clone(trip);
       delete rec.v;
-      Store.change({ type: 'trip.save', record: rec });
+      return Store.change({ type: 'trip.save', record: rec });
     };
     const assigned = new Map();
     for (const b of running) for (const m of trip.boats[b.id].crew) if (crewById[m.id]) assigned.set(m.id, b);
@@ -75,12 +76,19 @@
       h('div.boats', null, data.boats.map((b) => boatCard(b, ctx)))));
 
     /* 2 + 3. Danh bạ và thông tin vận hành */
-    if (running.length) {
+    if (shown.length) {
       const tab = (id, label) => button(label, () => { active = id; App.render(); }, 'tab' + (active === id ? ' active' : ''), { 'data-tab': id, 'aria-pressed': String(active === id) });
-      root.append(h('div.boat-tabs', null, running.map((b) => tab(b.id, b.name)), running.length > 1 ? tab('all', 'Xem tất cả tàu') : null));
-      for (const b of running) {
+      root.append(h('div.boat-tabs', null, shown.map((b) => tab(b.id, b.name)), shown.length > 1 ? tab('all', 'Xem tất cả tàu') : null));
+      for (const b of shown) {
         if (active !== 'all' && active !== b.id) continue;
-        root.append(h('div.boat-detail', { 'data-detail': b.id }, crewPanel(b, ctx), opsPanel(b, ctx)));
+        const roster = Roster.section(b, ctx, date);
+        root.append(roster.bar);
+        const on = trip.selected.includes(b.id);
+        const crew = on ? crewPanel(b, ctx) : null;
+        const ops = on ? opsPanel(b, ctx) : null;
+        root.append(roster.photo
+          ? h('div.boat-detail.compare', { 'data-detail': b.id }, roster.photo, h('div.beside', null, roster.review, crew), ops)
+          : h('div.boat-detail', { 'data-detail': b.id }, roster.review ? h('div.full', null, roster.review) : null, crew, ops));
       }
     } else root.append(h('p.note.warn', null, 'Chưa chọn tàu nào chạy trong ngày.'));
 
@@ -119,7 +127,10 @@
   };
 
   /* Trang Tổng quan mở thẳng một ngày. */
-  Views.today.show = (d) => (date = d);
+  Views.today.show = (d, boatId) => {
+    date = d;
+    if (boatId) active = boatId;
+  };
 
   function preview(trip, data, crewById, warnings) {
     return h('div', null,
@@ -171,14 +182,15 @@
       }), h('span', null, h('strong', null, b.name), h('small', null, b.reg)));
     const card = h('div.boat', { class: on ? '' : 'off', 'data-card': b.id }, toggle);
     if (!on) {
-      card.append(h('p.muted', null, 'Tàu đỗ'));
+      card.append(h('p.muted', null, 'Tàu đỗ'), Roster.statusBadge(date, b.id) || '');
       return card;
     }
     const missing = missingRoles(v);
     card.append(
       field('Số khách đăng ký', textInput(b, ctx, 'guests', 'number', b.id + '.guests', 'guests' + (v.guests === '' ? ' missing' : ''))),
       h('small', null, `${v.crew.filter((m) => ctx.crewById[m.id]).length} thuyền viên`),
-      h('small.bad', null, missing.length ? 'Thiếu ' + missing.join(', ').toLowerCase() : ''));
+      h('small.bad', null, missing.length ? 'Thiếu ' + missing.join(', ').toLowerCase() : ''),
+      Roster.statusBadge(date, b.id) || '');
     return card;
   }
 

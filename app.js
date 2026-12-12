@@ -132,6 +132,8 @@
       case 'leave.decide': return (op.decision === 'approved' ? 'Duyệt' : 'Từ chối') + ' lịch nghỉ ' + (leave(op.id) ? person(leave(op.id).personId) : '');
       case 'adjust.set': return `Công ${person(op.personId)} ngày ${C.viDate(op.date)}`;
       case 'quota.set': return 'Hạn mức ngày nghỉ tháng ' + op.month;
+      case 'roster.upload': return 'Ảnh danh bạ ngày ' + C.viDate(op.date);
+      case 'roster.decide': return 'Duyệt ảnh danh bạ';
       case 'image.upload': return 'Ảnh bằng cấp của ' + person(op.personId);
       default: return op.type;
     }
@@ -152,7 +154,7 @@
 
   function accountMenu() {
     modal(S.user.name || S.user.username, h('div.stack', null,
-      h('p.muted', null, `Tài khoản ${S.user.username} · ${C.ROLE_NAMES[S.user.role]} · phiên bản 1.2.0`)),
+      h('p.muted', null, `Tài khoản ${S.user.username} · ${C.ROLE_NAMES[S.user.role]} · phiên bản 1.3.0`)),
     (close) => [
       button('Đổi mật khẩu', () => { close(); changeDialog(); }),
       button('Đăng xuất', async () => {
@@ -263,7 +265,7 @@
     }
     scheduleRender();
   });
-  Store.onNote = (note) => toast(note, 'warn');
+  Store.onNote = (note, tone) => toast(note, tone || 'warn');
   Store.onImage = (op, res) => {
     if (op.readOCR && res.ocr) toast('Đã tải ảnh và đọc được thông tin. Mở hồ sơ để đối chiếu.', 'ok');
     else toast(res.warnings[0] || 'Đã tải ảnh lên.', res.warnings[0] ? 'warn' : 'ok');
