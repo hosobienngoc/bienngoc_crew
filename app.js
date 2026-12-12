@@ -6,10 +6,10 @@
   const S = Store.state;
 
   const MENU = [
-    { id: 'today', label: 'Hôm nay', icon: '⚓', roles: ['admin', 'coord', 'manager'] },
+    { id: 'today', label: 'Danh bạ thuyền viên', short: 'Danh bạ', icon: '⚓', roles: ['admin', 'coord', 'manager'] },
     { id: 'leave', label: 'Báo nghỉ', icon: '📅', roles: ['admin', 'coord', 'staff', 'manager'] },
     { id: 'attendance', label: 'Bảng công', icon: '▦', roles: ['admin', 'coord', 'staff', 'manager'] },
-    { id: 'crew', label: 'Thuyền viên', icon: '👤', roles: ['admin', 'coord', 'manager'] },
+    { id: 'crew', label: 'Hồ sơ thuyền viên', short: 'Hồ sơ', icon: '👤', roles: ['admin', 'coord', 'manager'] },
     { id: 'admin', label: 'Quản trị', icon: '⚙', roles: ['admin'] },
   ];
 
@@ -61,7 +61,7 @@
     const main = h('main', { id: 'main' });
     const nav = h('nav.tabs', null, items.map((m) =>
       h('button', { type: 'button', class: m.id === app.page ? 'active' : '', onclick: () => app.go(m.id), 'data-page': m.id },
-        h('i', { 'aria-hidden': 'true' }, m.icon), h('span', null, m.label), m.id === 'leave' && pendingCount() && app.canEdit() ? h('b.count', null, pendingCount()) : null)));
+        h('i', { 'aria-hidden': 'true' }, m.icon), h('span.full', null, m.label), h('span.short', null, m.short || m.label), m.id === 'leave' && pendingCount() && app.canEdit() ? h('b.count', null, pendingCount()) : null)));
     root.replaceChildren(...[header(), nav, problems(), main].filter(Boolean));
     Views[app.page](main);
 
@@ -95,7 +95,7 @@
   function header() {
     const [text, tone] = statusText();
     return h('header.top', null,
-      h('strong.brand', null, 'Biển Ngọc'),
+      h('div.brand', null, h('img', { src: 'mark.png', alt: '', width: '34', height: '30' }), h('span', null, h('strong', null, 'BIEN NGOC'), h('small', null, 'CRUISES · HALONG BAY'))),
       h('button.sync', { type: 'button', id: 'syncStatus', class: tone, onclick: () => (S.token ? Store.sync() : relogin()), title: 'Bấm để đồng bộ ngay' }, text),
       h('button.who', { type: 'button', id: 'account', onclick: accountMenu }, S.user.name || S.user.username, h('small', null, C.ROLE_NAMES[S.user.role])));
   }
@@ -151,7 +151,7 @@
 
   function accountMenu() {
     modal(S.user.name || S.user.username, h('div.stack', null,
-      h('p.muted', null, `Tài khoản ${S.user.username} · ${C.ROLE_NAMES[S.user.role]} · phiên bản 1.0.0`)),
+      h('p.muted', null, `Tài khoản ${S.user.username} · ${C.ROLE_NAMES[S.user.role]} · phiên bản 1.1.0`)),
     (close) => [
       button('Đổi mật khẩu', () => { close(); changeDialog(); }),
       button('Đăng xuất', async () => {
@@ -236,7 +236,7 @@
           submit.disabled = false;
         }
       },
-    }, h('h1', null, 'Biển Ngọc'), h('p.muted', null, 'Quản lý thuyền viên'),
+    }, h('img.logo', { src: 'logo.png', alt: 'Bien Ngoc Cruises', width: '220', height: '156' }), h('p.muted.center', null, 'Quản lý thuyền viên'),
     S.error ? h('p.note.warn', null, S.error) : null,
     needUrl ? field('Địa chỉ máy chủ', url, 'Quản trị viên cung cấp. Chỉ cần nhập một lần.') : null,
     field('Tên đăng nhập', user), field('Mật khẩu', pass), submit));
