@@ -1,0 +1,207 @@
+/* Trang "Quản trị": tài khoản, nạp dữ liệu cũ, thông tin tàu, nhật ký. */
+(function () {
+  'use strict';
+  const { h, select, field, button, badge, toast, modal, confirmBox } = UI;
+  const C = Core;
+  const S = Store.state;
+  let users = null;
+  let logs = null;
+  let loading = false;
+  let loadedFor = '';
+
+  async function load() {
+    loading = true;
+    try {
+      users = (await Store.call('users.list')).users;
+      loadedFor = S.user.username;
+    } catch (e) {
+      users = [];
+      toast(e.message, 'bad');
+    }
+    loading = false;
+    App.render();
+  }
+
+  function showPassword(name, pw) {
+    modal('Mật khẩu tạm của ' + name, h('div.stack', null, h('p.big-code', { id: 'tempPw' }, pw), h('p', null, 'Gửi cho người dùng. Mật khẩu này chỉ hiện một lần và phải đổi khi đăng nhập.')),
+      (close) => [button('Đã ghi lại', close, 'primary')]);
+  }
+
+  function editUser(u) {
+    const d = u ? Object.assign({}, u) : { username: '', name: '', role: 'staff', boatId: '', active: true };
+    const username = h('input', { value: d.username, disabled: !!u, autocapitalize: 'none', id: 'uName', oninput: (e) => (d.username = e.target.value) });
+    const boat = select({ id: 'uBoat', onchange: (e) => (d.boatId = e.target.value) }, [['', '— Chọn tàu —'], ...S.view.boats.map((b) => [b.id, b.name])], d.boatId);
+    const boatField = field('Tàu được chỉ định', boat);
+    boatField.hidden = d.role !== 'staff';
+    modal(u ? 'Sửa tài khoản' : 'Tạo tài khoản', h('div.stack', null,
+      field('Tên đăng nhập', username, 'Không dấu, không khoảng trắng. Ví dụ: Tau_18'),
+      field('Tên hiển thị', h('input', { value: d.name, id: 'uFull', oninput: (e) => (d.name = e.target.value) })),
+      field('Nhóm quyền', select({ id: 'uRole', onchange: (e) => { d.role = e.target.value; boatField.hidden = d.role !== 'staff'; } }, Object.entries(C.ROLE_NAMES), d.role)),
+      boatField,
+      h('label.check', null, h('input', { type: 'checkbox', checked: d.active, onchange: (e) => (d.active = e.target.checked) }), 'Đang hoạt động')),
+    (close) => [button('Huỷ', close), button('Lưu', async () => {
+      try {
+        const res = await Store.call('users.save', { user: d, isNew: !u });
+        close();
+        users = null;
+        App.render();
+        if (res.tempPassword) showPassword(res.user.username, res.tempPassword);
+        else toast('Đã lưu tài khoản.', 'ok');
+      } catch (e) {
+        toast(e.message, 'bad');
+      }
+    }, 'primary', { id: 'saveUser' })]);
+  }
+
+  function usersCard() {
+    const card = h('section.card', null, h('div.toolbar', null, h('h2.grow', null, 'Tài khoản'), button('+ Tạo tài khoản', () => editUser(null), 'primary', { id: 'addUser' })));
+    if (loadedFor !== S.user.username) users = null;
+    if (!users) {
+      if (!loading) load();
+      card.append(h('p.muted', null, 'Đang tải…'));
+      return card;
+    }
+    card.append(h('div.scroll-x', null, h('table.list', null,
+      h('thead', null, h('tr', null, ['Tên đăng nhập', 'Tên hiển thị', 'Quyền', 'Tàu', 'Trạng thái', ''].map((x) => h('th', null, x)))),
+      h('tbody', null, users.map((u) => h('tr', { 'data-user': u.username },
+        h('td', null, u.username), h('td', null, u.name), h('td', null, C.ROLE_NAMES[u.role]), h('td', null, S.view.boats.find((b) => b.id === u.boatId)?.name || ''),
+        h('td', null, !u.active ? badge('Đã khoá', 'bad') : u.locked ? badge('Tạm khoá', 'warn') : u.mustChange ? badge('Chưa đổi mật khẩu', 'warn') : badge('Hoạt động', 'ok')),
+        h('td.row-actions', null, button('Sửa', () => editUser(u), 'ghost'),
+          button('Cấp lại mật khẩu', async () => {
+            if (!(await confirmBox('Cấp lại mật khẩu', `Tài khoản ${u.username} sẽ bị đăng xuất trên mọi thiết bị.`, 'Cấp lại'))) return;
+            try {
+              const res = await Store.call('users.reset', { username: u.username });
+              users = null;
+              App.render();
+              showPassword(u.username, res.tempPassword);
+            } catch (e) {
+              toast(e.message, 'bad');
+            }
+          }, 'ghost'))))))));
+    return card;
+  }
+
+  function importCard() {
+    const state = { html: null, json: null };
+    const out = h('div.stack', { id: 'importPreview' });
+    const lockPast = h('input', { type: 'checkbox', checked: true, onchange: () => preview() });
+    const overwrite = h('input', { type: 'checkbox' });
+
+    function convert() {
+      const source = state.json || state.html?.state;
+      return source ? Importer.convert(source, { lockPast: lockPast.checked }) : null;
+    }
+    function preview() {
+      try {
+        const result = convert();
+        const templates = state.html?.templates;
+        const parts = [];
+        if (result) {
+          const d = result.data;
+          parts.push(h('p', null, `Sẽ nạp: ${d.boats.length} tàu, ${d.crew.length} thuyền viên, ${d.trips.length} ngày, ${d.leaves.length} lịch nghỉ, ${d.adjust.length} ô công sửa tay.`));
+          if (result.warnings.length) parts.push(h('ul.issues.warn', null, result.warnings.slice(0, 30).map((w) => h('li', null, w))));
+        }
+        if (templates) parts.push(h('p', null, 'Có 2 mẫu Excel trong tệp.'));
+        if (result || templates) parts.push(button('Nạp lên máy chủ', run, 'primary', { id: 'runImport' }));
+        out.replaceChildren(...parts);
+      } catch (e) {
+        out.replaceChildren(h('p.note.bad', null, e.message));
+      }
+    }
+    async function run(e) {
+      const btn = e.target;
+      btn.disabled = true;
+      btn.textContent = 'Đang nạp…';
+      try {
+        const result = convert();
+        const templates = state.html?.templates;
+        const total = { boats: 0, crew: 0, trips: 0, leaves: 0, adjust: 0, settings: 0, skipped: 0 };
+        const errors = [];
+        if (templates) {
+          await Store.call('templates.save', { templates });
+          await Store.clearTemplates();
+        }
+        if (result) {
+          const d = result.data;
+          const batches = [{ boats: d.boats, crew: d.crew }];
+          for (let i = 0; i < d.trips.length; i += 100) batches.push({ trips: d.trips.slice(i, i + 100) });
+          batches.push({ leaves: d.leaves, settings: d.settings });
+          for (let i = 0; i < d.adjust.length; i += 2000) batches.push({ adjust: d.adjust.slice(i, i + 2000) });
+          for (const data of batches) {
+            const res = await Store.call('import', { data, overwrite: overwrite.checked });
+            for (const k in res.count) total[k] += res.count[k];
+            errors.push(...res.errors);
+          }
+        }
+        await Store.sync();
+        await Store.preloadTemplates();
+        out.replaceChildren(...[h('p.note.ok', { id: 'importDone' }, `Đã nạp: ${total.crew} thuyền viên, ${total.trips} ngày, ${total.leaves} lịch nghỉ${total.skipped ? `; bỏ qua ${total.skipped} mục đã có` : ''}${templates ? '; đã lưu mẫu Excel' : ''}.`),
+          errors.length ? h('ul.issues.bad', null, errors.map((x) => h('li', null, x))) : null].filter(Boolean));
+      } catch (err) {
+        btn.disabled = false;
+        btn.textContent = 'Nạp lên máy chủ';
+        toast(err.message, 'bad');
+      }
+    }
+    const pick = (label, accept, id, handle) => field(label, h('input', { type: 'file', accept, id, onchange: async (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      try {
+        handle(await file.text());
+        preview();
+      } catch (err) {
+        out.replaceChildren(h('p.note.bad', null, err.message));
+      }
+    } }));
+    return h('details.card', { id: 'importCard' }, h('summary', null, 'Nạp dữ liệu từ bản cũ (HTML V70 / sao lưu JSON)'), h('div.stack', null,
+      h('p.muted', null, 'Tệp được đọc ngay trên máy này. Chọn tệp HTML V70 để lấy mẫu Excel; nếu đã nhập liệu trên bản cũ, chọn thêm tệp sao lưu JSON mới nhất (dữ liệu JSON được ưu tiên).'),
+      pick('Tệp HTML V70', '.html,.htm', 'importHtml', (text) => (state.html = Importer.readHtml(text))),
+      pick('Tệp sao lưu JSON (nếu có)', '.json', 'importJson', (text) => (state.json = JSON.parse(text))),
+      h('label.check', null, lockPast, 'Chốt các ngày trước hôm nay (để tính công)'),
+      h('label.check', null, overwrite, 'Ghi đè mục đã có trên máy chủ'), out));
+  }
+
+  let importNode = null;
+
+  function boatsCard() {
+    return h('details.card', null, h('summary', null, 'Thông tin tàu'), h('div.stack', null, S.view.boats.map((b) => {
+      const d = Object.assign({}, b);
+      const input = (key, label) => field(label, h('input', { value: d[key] || '', oninput: (e) => (d[key] = e.target.value) }));
+      return h('div.grid3', null, input('name', 'Tên tàu'), input('reg', 'Số đăng ký'), h('div.end', null, button('Lưu ' + b.id, () => {
+        delete d.v;
+        Store.change({ type: 'boat.save', record: d });
+        toast('Đã lưu.', 'ok');
+      })));
+    })));
+  }
+
+  function logCard() {
+    const list = h('div.scroll-x');
+    return h('details.card', { ontoggle: async (e) => {
+      if (!e.target.open || logs) return;
+      try {
+        logs = (await Store.call('audit.list')).rows;
+        list.replaceChildren(h('table.list', null, h('tbody', null, logs.map((r) => h('tr', null, h('td', null, new Date(r.at).toLocaleString('vi-VN')), h('td', null, r.user), h('td', null, r.action), h('td', null, r.detail))))));
+        logs = null;
+      } catch (err) {
+        list.replaceChildren(h('p.note.bad', null, err.message));
+      }
+    } }, h('summary', null, 'Nhật ký thao tác (300 dòng gần nhất)'), list);
+  }
+
+  Views.admin = function (root) {
+    if (!S.online || !S.token) {
+      root.append(h('p.note.warn', null, 'Trang Quản trị cần có mạng.'));
+      return;
+    }
+    // Giữ nguyên khung nạp dữ liệu khi trang vẽ lại để không mất tệp đã chọn.
+    importNode = importNode || importCard();
+    root.append(usersCard(), importNode, boatsCard(), logCard());
+  };
+  Store.on((reason) => {
+    if (reason === 'logout') {
+      users = null;
+      importNode = null;
+    }
+  });
+})();

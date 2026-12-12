@@ -1,0 +1,169 @@
+/* Trang "Báo nghỉ": đăng ký, duyệt, danh sách. */
+(function () {
+  'use strict';
+  const { h, select, field, button, badge, toast, confirmBox, modal } = UI;
+  const C = Core;
+  const S = Store.state;
+  const form = { personId: '', from: '', to: '', type: 'PN', note: '', search: '', editing: '' };
+  const filter = { month: '', q: '' };
+  let chosen = new Set();
+
+  const reset = () => Object.assign(form, { personId: '', from: '', to: '', note: '', search: '', editing: '', type: 'PN' });
+
+  Views.leave = function (root) {
+    const data = S.view;
+    const role = S.user.role;
+    const today = C.todayISO();
+    const crewById = C.indexBy(data.crew);
+    const boatName = (id) => data.boats.find((b) => b.id === id)?.name || '';
+    const mine = (p) => role !== 'staff' || p.boatId === S.user.boatId;
+    const canWrite = role !== 'manager';
+    form.from = form.from || today;
+    form.to = form.to || form.from;
+    filter.month = filter.month || today.slice(0, 7);
+
+    const layout = h('div.leave-layout');
+    root.append(layout);
+
+    if (canWrite) {
+      const person = crewById[form.personId];
+      const q = form.search.trim().toLocaleLowerCase('vi');
+      const matches = data.crew.filter((p) => mine(p) && C.isWorking(p) && (!q || p.name.toLocaleLowerCase('vi').includes(q))).sort(C.byName);
+      const results = h('div.picklist', { id: 'people' });
+      const fill = () => {
+        const s = form.search.trim().toLocaleLowerCase('vi');
+        const list = data.crew.filter((p) => mine(p) && C.isWorking(p) && (!s || p.name.toLocaleLowerCase('vi').includes(s))).sort(C.byName);
+        const show = role === 'staff' ? list : s ? list.slice(0, 8) : [];
+        results.replaceChildren(...show.map((p) => button(h('span', null, p.name, h('small', null, `${C.primaryRole(p)} · ${boatName(p.boatId)}`)), () => {
+          form.personId = p.id;
+          form.search = '';
+          App.render();
+        }, 'pick', { 'data-person': p.id })));
+        if (s && !show.length) results.replaceChildren(h('p.muted', null, 'Không tìm thấy.'));
+      };
+      const quick = (label, from, to) => button(label, () => {
+        form.from = from;
+        form.to = to;
+        App.render();
+      }, form.from === from && form.to === to ? 'on' : '');
+
+      const card = h('section.card.leave-form', null, h('h2', null, form.editing ? 'Sửa lịch nghỉ' : 'Báo nghỉ'));
+      if (person) {
+        card.append(h('div.chosen', null, h('div', null, h('strong', null, person.name), h('small', null, `${C.primaryRole(person)} · ${boatName(person.boatId)}`)),
+          button('Đổi người', () => { form.personId = ''; App.render(); }, 'ghost')));
+      } else {
+        fill();
+        card.append(field(role === 'staff' ? 'Chọn thuyền viên tàu bạn' : 'Gõ tên thuyền viên', h('input', {
+          type: 'search', 'data-k': 'leave.search', id: 'leaveSearch', value: form.search, placeholder: matches.length ? 'Tên…' : '', autocomplete: 'off',
+          oninput: (e) => { form.search = e.target.value; fill(); },
+          onkeydown: (e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              results.querySelector('button')?.click();
+            }
+          },
+        })), results);
+      }
+      card.append(
+        h('div.toolbar', null, quick('Hôm nay', today, today), quick('Ngày mai', C.addDays(today, 1), C.addDays(today, 1))),
+        h('div.grid2', null,
+          field('Từ ngày', h('input', { type: 'date', id: 'leaveFrom', 'data-k': 'leave.from', value: form.from, onchange: (e) => { form.from = e.target.value; if (form.to < form.from) form.to = form.from; App.render(); } })),
+          field('Đến ngày', h('input', { type: 'date', id: 'leaveTo', 'data-k': 'leave.to', value: form.to, min: form.from, onchange: (e) => { form.to = e.target.value; App.render(); } }))),
+        field('Loại nghỉ', select({ id: 'leaveType', 'data-k': 'leave.type', onchange: (e) => (form.type = e.target.value) }, C.LEAVE_TYPES.map(([c, n]) => [c, `${n} (${c})`]), form.type)),
+        field('Ghi chú', h('input', { 'data-k': 'leave.note', id: 'leaveNote', value: form.note, placeholder: 'Không bắt buộc', oninput: (e) => (form.note = e.target.value) })),
+        button(role === 'staff' ? 'Gửi đăng ký nghỉ' : 'Lưu', () => submit(data, crewById), 'primary big', { id: 'leaveSave' }));
+      if (form.editing) card.append(button('Huỷ sửa', () => { reset(); App.render(); }, 'ghost'));
+      layout.append(card);
+    }
+
+    const right = h('div.leave-list');
+    layout.append(right);
+    const visible = data.leaves.filter((l) => crewById[l.personId] && mine(crewById[l.personId]));
+
+    const pending = visible.filter((l) => l.status === 'pending').sort((a, b) => a.from.localeCompare(b.from));
+    if (pending.length) {
+      chosen = new Set([...chosen].filter((id) => pending.some((l) => l.id === id)));
+      const box = h('section.card.pending', null, h('h2', null, `Chờ duyệt (${pending.length})`));
+      if (App.canEdit()) {
+        box.append(h('div.toolbar', null,
+          button('Chọn tất cả', () => { pending.forEach((l) => chosen.add(l.id)); App.render(); }),
+          button(`Duyệt ${chosen.size || ''} đã chọn`, () => {
+            const ids = [...chosen];
+            chosen.clear();
+            Store.change(ids.map((id) => ({ type: 'leave.decide', id, decision: 'approved' })));
+          }, 'primary', { disabled: !chosen.size, id: 'approveMany' })));
+      }
+      box.append(h('ul.rows', null, pending.map((l) => row(l, crewById, boatName, true))));
+      right.append(box);
+    }
+
+    const [y, m] = filter.month.split('-').map(Number);
+    const first = filter.month + '-01';
+    const last = C.monthDays(filter.month).pop();
+    const fq = filter.q.trim().toLocaleLowerCase('vi');
+    const rows = visible.filter((l) => l.status !== 'pending' && l.from <= last && l.to >= first && (!fq || crewById[l.personId].name.toLocaleLowerCase('vi').includes(fq)))
+      .sort((a, b) => b.from.localeCompare(a.from));
+    right.append(h('section.card', null, h('h2', null, `Lịch nghỉ tháng ${m}/${y}`),
+      h('div.toolbar', null,
+        h('input', { type: 'month', 'data-k': 'leave.month', 'aria-label': 'Tháng', value: filter.month, onchange: (e) => {
+          filter.month = e.target.value || today.slice(0, 7);
+          if (S.from && filter.month + '-01' < S.from && S.online) Store.sync(filter.month + '-01');
+          App.render();
+        } }),
+        h('input', { type: 'search', 'data-k': 'leave.q', placeholder: 'Tìm tên…', value: filter.q, onchange: (e) => { filter.q = e.target.value; App.render(); } })),
+      rows.length ? h('ul.rows', null, rows.map((l) => row(l, crewById, boatName, false))) : h('p.muted', null, 'Không có lịch nghỉ.')));
+  };
+
+  function row(l, crewById, boatName, isPending) {
+    const p = crewById[l.personId];
+    const role = S.user.role;
+    const canEdit = role !== 'manager';
+    const canDelete = App.canEdit() || (role === 'staff' && l.status !== 'approved');
+    const waiting = S.outbox.some((o) => (o.id === l.id || o.record?.id === l.id) && (o.status === 'queued' || o.status === 'sending'));
+    const tone = l.status === 'approved' ? 'ok' : l.status === 'rejected' ? 'bad' : 'warn';
+    return h('li', { 'data-leave': l.id },
+      isPending && App.canEdit() ? h('input', { type: 'checkbox', checked: chosen.has(l.id), 'aria-label': 'Chọn ' + p.name, onchange: (e) => { if (e.target.checked) chosen.add(l.id); else chosen.delete(l.id); App.render(); } }) : null,
+      h('div.grow', null,
+        h('strong', null, p.name), ' ', badge(C.STATUS[l.status], tone), waiting ? badge('Chờ gửi', '') : null,
+        h('small', null, `${boatName(p.boatId)} · ${C.viDate(l.from)}${l.to !== l.from ? ' – ' + C.viDate(l.to) : ''} · ${(C.LEAVE_TYPES.find((t) => t[0] === l.type) || [l.type, l.type])[1]} (${l.type})${l.note ? ' · ' + l.note : ''}`),
+        l.status === 'rejected' && l.reason ? h('small.bad', null, 'Lý do từ chối: ' + l.reason) : null),
+      h('div.row-actions', null,
+        isPending && App.canEdit() ? [
+          button('Duyệt', () => Store.change({ type: 'leave.decide', id: l.id, decision: 'approved' }), 'primary', { 'data-approve': l.id }),
+          button('Từ chối', () => reject(l, p), '', { 'data-reject': l.id }),
+        ] : null,
+        canEdit ? button('Sửa', () => {
+          Object.assign(form, { personId: l.personId, from: l.from, to: l.to, type: l.type, note: l.note || '', editing: l.id });
+          App.render();
+          setTimeout(() => window.scrollTo(0, 0), 10);
+        }, 'ghost') : null,
+        canDelete ? button('Xoá', async () => {
+          if (await confirmBox('Xoá lịch nghỉ', `Xoá lịch nghỉ của ${p.name} (${C.viDate(l.from)} – ${C.viDate(l.to)})?`, 'Xoá')) Store.change({ type: 'leave.delete', id: l.id });
+        }, 'ghost danger') : null));
+  }
+
+  function reject(l, p) {
+    const reason = h('input', { placeholder: 'Lý do (người đăng ký sẽ thấy)' });
+    modal('Từ chối đơn của ' + p.name, field('Lý do', reason), (close) => [button('Huỷ', close), button('Từ chối', () => {
+      close();
+      Store.change({ type: 'leave.decide', id: l.id, decision: 'rejected', reason: reason.value });
+    }, 'primary')]);
+  }
+
+  async function submit(data, crewById) {
+    const p = crewById[form.personId];
+    if (!p) return toast('Hãy chọn thuyền viên.', 'bad');
+    const from = form.from;
+    const to = form.to;
+    if (!from || !to || to < from) return toast('Khoảng ngày chưa đúng.', 'bad');
+    const overlap = data.leaves.find((l) => l.id !== form.editing && l.personId === p.id && l.status !== 'rejected' && l.from <= to && from <= l.to);
+    if (overlap) return toast(`${p.name} đã có lịch nghỉ ${C.viDate(overlap.from)} – ${C.viDate(overlap.to)}. Hãy sửa lịch đó.`, 'bad');
+    const staff = S.user.role === 'staff';
+    const conflicts = data.trips.filter((t) => t.id >= from && t.id <= to && t.selected.some((bid) => (t.boats[bid]?.crew || []).some((c) => c.id === p.id))).map((t) => C.viDate(t.id));
+    if (!staff && conflicts.length && !(await confirmBox('Đang có tên trong danh sách chạy tàu', `${p.name} được xếp đi tàu ngày ${conflicts.slice(0, 5).join(', ')}. Lưu lịch nghỉ sẽ bỏ tên khỏi danh sách các ngày đó.`, 'Lưu lịch nghỉ'))) return;
+    const record = { id: form.editing || Store.newId('leave'), personId: p.id, from, to, type: form.type, note: form.note.trim() };
+    reset();
+    await Store.change({ type: 'leave.save', record });
+    toast(staff ? 'Đã đăng ký, chờ Điều hành duyệt.' : 'Đã lưu lịch nghỉ.', 'ok');
+  }
+})();

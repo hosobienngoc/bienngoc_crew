@@ -1,0 +1,281 @@
+/* Khung ứng dụng: đăng nhập, menu, trạng thái đồng bộ, xử lý xung đột. */
+(function () {
+  'use strict';
+  const { h, button, field, toast, modal, confirmBox } = UI;
+  const C = Core;
+  const S = Store.state;
+
+  const MENU = [
+    { id: 'today', label: 'Hôm nay', icon: '⚓', roles: ['admin', 'coord', 'manager'] },
+    { id: 'leave', label: 'Báo nghỉ', icon: '📅', roles: ['admin', 'coord', 'staff', 'manager'] },
+    { id: 'attendance', label: 'Bảng công', icon: '▦', roles: ['admin', 'coord', 'staff', 'manager'] },
+    { id: 'crew', label: 'Thuyền viên', icon: '👤', roles: ['admin', 'coord', 'manager'] },
+    { id: 'admin', label: 'Quản trị', icon: '⚙', roles: ['admin'] },
+  ];
+
+  const app = {
+    page: '',
+    canEdit: () => S.user && (S.user.role === 'admin' || S.user.role === 'coord'),
+    render: scheduleRender,
+    go(page) {
+      app.page = page;
+      history.replaceState(null, '', '#' + page);
+      renderNow();
+      window.scrollTo(0, 0);
+    },
+  };
+  self.App = app;
+
+  let pending = false;
+  function scheduleRender() {
+    if (pending) return;
+    pending = true;
+    setTimeout(() => {
+      pending = false;
+      renderNow();
+    }, 0);
+  }
+
+  /* Vẽ lại nhưng giữ ô đang nhập và vị trí cuộn. */
+  function renderNow() {
+    const root = document.getElementById('app');
+    if (!S.user) return renderLogin(root);
+    if (S.user.mustChange) return renderForcedChange(root);
+    const items = MENU.filter((m) => m.roles.includes(S.user.role));
+    if (!items.some((m) => m.id === app.page)) app.page = items[0].id;
+
+    const active = document.activeElement;
+    const key = active && active.getAttribute && active.getAttribute('data-k');
+    let sel = null;
+    let typed = null;
+    if (key && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA')) {
+      typed = active.value;
+      try {
+        sel = [active.selectionStart, active.selectionEnd];
+      } catch (e) { /* loại ô không hỗ trợ chọn chữ */ }
+    }
+    const y = window.scrollY;
+    const wrap = root.querySelector('.scroll-x');
+    const x = wrap ? [wrap.scrollLeft, wrap.scrollTop] : null;
+
+    const main = h('main', { id: 'main' });
+    const nav = h('nav.tabs', null, items.map((m) =>
+      h('button', { type: 'button', class: m.id === app.page ? 'active' : '', onclick: () => app.go(m.id), 'data-page': m.id },
+        h('i', { 'aria-hidden': 'true' }, m.icon), h('span', null, m.label), m.id === 'leave' && pendingCount() && app.canEdit() ? h('b.count', null, pendingCount()) : null)));
+    root.replaceChildren(...[header(), nav, problems(), main].filter(Boolean));
+    Views[app.page](main);
+
+    if (key) {
+      const el = root.querySelector(`[data-k="${CSS.escape(key)}"]`);
+      if (el) {
+        if (typed !== null && el.value !== typed && el.type !== 'date') el.value = typed;
+        el.focus({ preventScroll: true });
+        if (sel && sel[0] !== null) {
+          try { el.setSelectionRange(sel[0], sel[1]); } catch (e) { /* bỏ qua */ }
+        }
+      }
+    }
+    const wrap2 = root.querySelector('.scroll-x');
+    if (wrap2 && x) [wrap2.scrollLeft, wrap2.scrollTop] = x;
+    window.scrollTo(0, y);
+  }
+
+  const pendingCount = () => S.view.leaves.filter((l) => l.status === 'pending').length;
+
+  function statusText() {
+    const waiting = S.outbox.filter((o) => o.status === 'queued' || o.status === 'sending').length;
+    if (S.syncing) return ['Đang đồng bộ…', 'busy'];
+    if (!S.token) return ['Cần đăng nhập lại để đồng bộ' + (waiting ? ` (còn ${waiting})` : ''), 'warn'];
+    if (!S.online) return ['Đang offline' + (waiting ? ` · còn ${waiting} thay đổi chờ gửi` : ''), 'warn'];
+    if (S.error) return [S.error, 'bad'];
+    if (waiting) return [`Còn ${waiting} thay đổi chờ gửi`, 'warn'];
+    return ['Đã đồng bộ' + (S.lastSync ? ' ' + new Date(S.lastSync).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }) : ''), 'ok'];
+  }
+
+  function header() {
+    const [text, tone] = statusText();
+    return h('header.top', null,
+      h('strong.brand', null, 'Biển Ngọc'),
+      h('button.sync', { type: 'button', id: 'syncStatus', class: tone, onclick: () => (S.token ? Store.sync() : relogin()), title: 'Bấm để đồng bộ ngay' }, text),
+      h('button.who', { type: 'button', id: 'account', onclick: accountMenu }, S.user.name || S.user.username, h('small', null, C.ROLE_NAMES[S.user.role])));
+  }
+
+  async function relogin() {
+    if (!navigator.onLine) return toast('Chưa có mạng.', 'bad');
+    const pass = h('input', { type: 'password', autocomplete: 'current-password' });
+    modal('Đăng nhập lại để đồng bộ', field('Mật khẩu của ' + S.user.username, pass), (close) => [
+      button('Để sau', close),
+      button('Đăng nhập', async () => {
+        try {
+          await Store.login(S.user.username, pass.value);
+          close();
+          Store.sync();
+          renderNow();
+        } catch (e) {
+          toast(e.message, 'bad');
+        }
+      }, 'primary'),
+    ]);
+  }
+
+  /* Tên dễ hiểu của một thay đổi đang chờ. */
+  function describe(op) {
+    const person = (id) => S.view.crew.find((p) => p.id === id)?.name || S.base.crew.find((p) => p.id === id)?.name || id;
+    const leave = (id) => S.base.leaves.find((l) => l.id === id);
+    switch (op.type) {
+      case 'trip.save': return 'Danh sách tàu chạy ngày ' + C.viDate(op.record.id);
+      case 'crew.save': return 'Hồ sơ ' + op.record.name;
+      case 'boat.save': return 'Thông tin tàu ' + op.record.name;
+      case 'leave.save': return `Lịch nghỉ ${person(op.record.personId)} ${C.viDate(op.record.from)} – ${C.viDate(op.record.to)}`;
+      case 'leave.delete': return 'Xoá lịch nghỉ ' + (leave(op.id) ? person(leave(op.id).personId) : '');
+      case 'leave.decide': return (op.decision === 'approved' ? 'Duyệt' : 'Từ chối') + ' lịch nghỉ ' + (leave(op.id) ? person(leave(op.id).personId) : '');
+      case 'adjust.set': return `Công ${person(op.personId)} ngày ${C.viDate(op.date)}`;
+      case 'quota.set': return 'Hạn mức ngày nghỉ tháng ' + op.month;
+      case 'image.upload': return 'Ảnh bằng cấp của ' + person(op.personId);
+      default: return op.type;
+    }
+  }
+
+  function problems() {
+    const bad = S.outbox.filter((o) => o.status === 'conflict' || o.status === 'rejected');
+    if (!bad.length) return null;
+    return h('section.problems', null,
+      h('strong', null, `${bad.length} thay đổi chưa được lưu lên máy chủ`),
+      bad.map((op) => h('div.problem', null,
+        h('span', null, describe(op), ': ', op.status === 'conflict'
+          ? 'người khác đã sửa trước bạn. Chọn bản muốn giữ.'
+          : op.message),
+        op.status === 'conflict' ? button('Giữ bản của tôi', () => Store.keepMine(op.opId), 'primary') : null,
+        button(op.status === 'conflict' ? 'Giữ bản trên máy chủ' : 'Bỏ thay đổi này', () => Store.discard(op.opId)))));
+  }
+
+  function accountMenu() {
+    modal(S.user.name || S.user.username, h('div.stack', null,
+      h('p.muted', null, `Tài khoản ${S.user.username} · ${C.ROLE_NAMES[S.user.role]} · phiên bản 1.0.0`)),
+    (close) => [
+      button('Đổi mật khẩu', () => { close(); changeDialog(); }),
+      button('Đăng xuất', async () => {
+        const waiting = S.outbox.length;
+        if (waiting && !(await confirmBox('Đăng xuất', `Còn ${waiting} thay đổi chưa gửi. Chúng được giữ trên máy và gửi khi bạn đăng nhập lại.`, 'Đăng xuất'))) return;
+        close();
+        await Store.logout();
+      }),
+      button('Xoá dữ liệu trên máy này', async () => {
+        if (await confirmBox('Xoá dữ liệu trên máy', 'Dùng khi giao máy cho người khác. Mọi thay đổi chưa gửi sẽ mất.', 'Xoá')) await Store.wipeDevice();
+      }, 'danger'),
+    ]);
+  }
+
+  function passwordForm() {
+    const old = h('input', { type: 'password', autocomplete: 'current-password', id: 'oldPw' });
+    const pw = h('input', { type: 'password', autocomplete: 'new-password', id: 'newPw' });
+    const again = h('input', { type: 'password', autocomplete: 'new-password', id: 'newPw2' });
+    const body = h('div.stack', null,
+      field('Mật khẩu hiện tại', old),
+      field('Mật khẩu mới', pw, 'Tối thiểu 4 ký tự. Quản trị và Điều hành nên dùng từ 6 ký tự.'),
+      field('Nhập lại mật khẩu mới', again));
+    const submit = async () => {
+      if (pw.value.length < 4) return toast('Mật khẩu mới tối thiểu 4 ký tự.', 'bad');
+      if (pw.value !== again.value) return toast('Hai lần nhập không giống nhau.', 'bad');
+      try {
+        await Store.changePassword(old.value, pw.value);
+        toast('Đã đổi mật khẩu.', 'ok');
+        return true;
+      } catch (e) {
+        toast(e.message, 'bad');
+      }
+    };
+    return { body, submit };
+  }
+
+  function changeDialog() {
+    const form = passwordForm();
+    modal('Đổi mật khẩu', form.body, (close) => [button('Huỷ', close), button('Lưu', async () => (await form.submit()) && close(), 'primary')]);
+  }
+
+  function renderForcedChange(root) {
+    if (root.querySelector('#forced')) return;
+    const form = passwordForm();
+    root.replaceChildren(h('form.login', {
+      id: 'forced',
+      onsubmit: async (e) => {
+        e.preventDefault();
+        if (await form.submit()) renderNow();
+      },
+    }, h('h1', null, 'Đổi mật khẩu lần đầu'), h('p', null, 'Bạn đang dùng mật khẩu tạm. Hãy đặt mật khẩu của riêng bạn.'), form.body,
+    h('button.primary.big', { type: 'submit' }, 'Lưu và vào ứng dụng'), button('Đăng xuất', () => Store.logout(), 'ghost')));
+  }
+
+  function renderLogin(root) {
+    if (root.querySelector('#loginForm')) return;
+    const needUrl = !(self.BN_CONFIG && self.BN_CONFIG.API_URL);
+    const url = h('input', { type: 'url', id: 'apiUrl', placeholder: 'https://script.google.com/macros/s/…/exec', value: localStorage.getItem('bn_api') || '' });
+    const user = h('input', { id: 'username', autocomplete: 'username', autocapitalize: 'none', spellcheck: 'false', required: true });
+    const pass = h('input', { id: 'password', type: 'password', autocomplete: 'current-password', required: true });
+    const submit = h('button.primary.big', { type: 'submit' }, 'Đăng nhập');
+    root.replaceChildren(h('form.login', {
+      id: 'loginForm',
+      onsubmit: async (e) => {
+        e.preventDefault();
+        if (needUrl) {
+          const v = url.value.trim();
+          if (!/^https:\/\/script\.google\.com\/.+\/exec$/.test(v) && !/^http:\/\/(localhost|127\.0\.0\.1)/.test(v)) return toast('Địa chỉ máy chủ chưa đúng.', 'bad');
+          localStorage.setItem('bn_api', v);
+        }
+        submit.disabled = true;
+        try {
+          const r = await Store.login(user.value, pass.value);
+          if (r.offline) toast('Đang mở dữ liệu trên máy (không có mạng).', 'warn');
+          app.page = location.hash.slice(1);
+          root.replaceChildren();
+          renderNow();
+          Store.sync().then(Store.preloadTemplates);
+        } catch (err) {
+          toast(err.message, 'bad');
+        } finally {
+          submit.disabled = false;
+        }
+      },
+    }, h('h1', null, 'Biển Ngọc'), h('p.muted', null, 'Quản lý thuyền viên'),
+    S.error ? h('p.note.warn', null, S.error) : null,
+    needUrl ? field('Địa chỉ máy chủ', url, 'Quản trị viên cung cấp. Chỉ cần nhập một lần.') : null,
+    field('Tên đăng nhập', user), field('Mật khẩu', pass), submit));
+  }
+
+  Store.on((reason) => {
+    const root = document.getElementById('app');
+    if (reason === 'logout') {
+      document.getElementById('modals').replaceChildren();
+      root.replaceChildren();
+      return renderNow();
+    }
+    if (!S.user || S.user.mustChange) return scheduleRender();
+    if (reason === 'status') {
+      // Chỉ cập nhật dòng trạng thái, không làm gián đoạn việc đang nhập.
+      const el = document.getElementById('syncStatus');
+      if (el) {
+        const [text, tone] = statusText();
+        el.textContent = text;
+        el.className = 'sync ' + tone;
+      }
+      return;
+    }
+    scheduleRender();
+  });
+  Store.onNote = (note) => toast(note, 'warn');
+  Store.onImage = (op, res) => {
+    if (op.readOCR && res.ocr) toast('Đã tải ảnh và đọc được thông tin. Mở hồ sơ để đối chiếu.', 'ok');
+    else toast(res.warnings[0] || 'Đã tải ảnh lên.', res.warnings[0] ? 'warn' : 'ok');
+    if (self.Views.onImage) self.Views.onImage(op, res);
+  };
+
+  async function start() {
+    if ('serviceWorker' in navigator && !self.BN_NO_SW) navigator.serviceWorker.register('sw.js').catch(() => {});
+    app.page = location.hash.slice(1);
+    const resumed = await Store.resume().catch(() => false);
+    renderNow();
+    if (resumed) Store.sync().then(Store.preloadTemplates);
+    if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+  }
+  addEventListener('DOMContentLoaded', start);
+})();

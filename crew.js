@@ -1,0 +1,254 @@
+/* Trang "Thuyền viên": danh bạ, hồ sơ, bằng cấp và ảnh. */
+(function () {
+  'use strict';
+  const { h, select, field, button, badge, toast, download, modal, confirmBox } = UI;
+  const C = Core;
+  const S = Store.state;
+  const filter = { boat: '', q: '', status: 'working', alert: false };
+  const MAX_SIDE = 1800;
+
+  function alerts(p, today) {
+    const out = [];
+    if (p.contractType !== 'indefinite' && p.contractEnd) {
+      const n = C.daysUntil(p.contractEnd, today);
+      if (n !== null && n < 0) out.push(['Hợp đồng hết hạn', 'bad']);
+      else if (n !== null && n <= 30) out.push([`Hợp đồng còn ${n} ngày`, 'warn']);
+    }
+    for (const c of p.certificates || []) {
+      const n = C.daysUntil(c.expiry, today);
+      if (n !== null && n < 0) out.push([`${c.type || 'Bằng'} hết hạn`, 'bad']);
+      else if (n !== null && n <= 90) out.push([`${c.type || 'Bằng'} còn ${n} ngày`, 'warn']);
+    }
+    return out;
+  }
+
+  Views.crew = function (root) {
+    const data = S.view;
+    const edit = App.canEdit();
+    const today = C.todayISO();
+    const boatName = (id) => data.boats.find((b) => b.id === id)?.name || 'Chưa phân tàu';
+    const q = filter.q.trim().toLocaleLowerCase('vi');
+    const list = C.sortPeople(data.crew.filter((p) =>
+      (!filter.boat || (filter.boat === '-' ? !p.boatId : p.boatId === filter.boat)) &&
+      (!filter.status || (p.employmentStatus || 'working') === filter.status) &&
+      (!filter.alert || alerts(p, today).length) &&
+      (!q || [p.name, p.doc, p.contractNumber].some((x) => String(x || '').toLocaleLowerCase('vi').includes(q)))), data.boats);
+
+    root.append(h('div.toolbar', null,
+      select({ 'data-k': 'crew.boat', 'aria-label': 'Tàu', onchange: (e) => { filter.boat = e.target.value; App.render(); } }, [['', 'Tất cả tàu'], ...data.boats.map((b) => [b.id, b.name]), ['-', 'Chưa phân tàu']], filter.boat),
+      select({ 'data-k': 'crew.status', 'aria-label': 'Trạng thái', onchange: (e) => { filter.status = e.target.value; App.render(); } }, [['', 'Mọi trạng thái'], ...Object.entries(C.EMPLOYMENT)], filter.status),
+      h('input', { type: 'search', 'data-k': 'crew.q', id: 'crewSearch', placeholder: 'Tên, CCCD, số hợp đồng…', value: filter.q, onchange: (e) => { filter.q = e.target.value; App.render(); } }),
+      h('label.check', null, h('input', { type: 'checkbox', checked: filter.alert, onchange: (e) => { filter.alert = e.target.checked; App.render(); } }), 'Sắp/đã hết hạn'),
+      h('span.grow', null, `${list.length} người`),
+      button('Xuất danh mục Excel', async () => download(await Excel.directory(list), 'BienNgoc_DanhMucThuyenVien.xlsx')),
+      edit ? button('+ Thêm thuyền viên', () => editor(null), 'primary', { id: 'addCrew' }) : null));
+
+    root.append(h('div.scroll-x', null, h('table.list', null,
+      h('thead', null, h('tr', null, ['Họ và tên', 'Chức vụ', 'Tàu', 'Ngày sinh', 'CCCD', 'Trạng thái', 'Cần chú ý'].map((x) => h('th', null, x)))),
+      h('tbody', null, list.map((p) => h('tr', { tabindex: 0, 'data-crew': p.id, onclick: () => editor(p.id), onkeydown: (e) => e.key === 'Enter' && editor(p.id) },
+        h('td', null, h('strong', null, p.name)), h('td', null, C.qualifications(p).join(', ')), h('td', null, boatName(p.boatId)), h('td', null, p.dob), h('td', null, p.doc),
+        h('td', null, C.EMPLOYMENT[p.employmentStatus || 'working']),
+        h('td', null, alerts(p, today).map(([t, tone]) => badge(t, tone)))))))));
+  };
+
+  function editor(id) {
+    const data = S.view;
+    const edit = App.canEdit();
+    const existing = id ? data.crew.find((p) => p.id === id) : null;
+    const p = existing ? C.clone(existing) : { id: Store.newId('crew'), name: '', boatId: filter.boat && filter.boat !== '-' ? filter.boat : '', primaryRole: '', concurrentRoles: [], certificates: [], employmentStatus: 'working', nationality: 'Việt Nam', issuingCountry: 'Việt Nam' };
+    delete p.images;
+    p.primaryRole = C.primaryRole(p);
+    p.concurrentRoles = C.qualifications(p).filter((r) => r !== p.primaryRole);
+    p.certificates = p.certificates || [];
+    let dirty = false;
+    let ocrTarget = null;
+
+    const bind = (obj, key, attrs) => h('input', Object.assign({ value: obj[key] || '', disabled: !edit, oninput: (e) => { obj[key] = e.target.value; dirty = true; } }, attrs));
+    const sel = (obj, key, options, label) => select({ disabled: !edit, 'aria-label': label, onchange: (e) => { obj[key] = e.target.value; dirty = true; } }, options, obj[key] || '');
+    const body = h('div.stack');
+
+    const draw = () => {
+      const concurrent = h('div.chips', null, C.REPORT_ROLES.map((r) => h('label.check', null, h('input', {
+        type: 'checkbox', checked: p.concurrentRoles.includes(r), disabled: !edit || r === p.primaryRole,
+        onchange: (e) => {
+          p.concurrentRoles = e.target.checked ? [...p.concurrentRoles, r] : p.concurrentRoles.filter((x) => x !== r);
+          dirty = true;
+        },
+      }), r)));
+
+      const certs = p.certificates.map((c, i) => certBlock(c, i));
+      body.replaceChildren(
+        h('div.grid3', null,
+          field('Họ và tên *', bind(p, 'name', { id: 'fName' })),
+          field('Chức vụ *', select({ id: 'fRole', disabled: !edit, onchange: (e) => { p.primaryRole = e.target.value; p.concurrentRoles = p.concurrentRoles.filter((r) => r !== p.primaryRole); dirty = true; draw(); } }, [['', '— Chọn —'], ...C.REPORT_ROLES.map((r) => [r, r])], p.primaryRole)),
+          field('Tàu mặc định *', select({ id: 'fBoat', disabled: !edit, onchange: (e) => { p.boatId = e.target.value; dirty = true; } }, [['', 'Chưa phân tàu'], ...data.boats.map((b) => [b.id, b.name])], p.boatId)),
+          field('Ngày sinh', bind(p, 'dob', { placeholder: 'dd/mm/yyyy', id: 'fDob' })),
+          field('Số CCCD', bind(p, 'doc', { inputmode: 'numeric', id: 'fDoc' })),
+          field('Giới tính', sel(p, 'gender', [['', '—'], ['Nam', 'Nam'], ['Nữ', 'Nữ']], 'Giới tính')),
+          field('Quốc tịch', bind(p, 'nationality')),
+          field('Nơi sinh', bind(p, 'birthplace')),
+          field('Điện thoại', bind(p, 'phone', { inputmode: 'tel' }))),
+        h('fieldset', null, h('legend', null, 'Chức vụ kiêm nhiệm'), concurrent),
+        h('fieldset', null, h('legend', null, 'Bằng cấp / chứng chỉ'), certs,
+          edit ? button('+ Thêm bằng cấp', () => {
+            const roles = [p.primaryRole, ...p.concurrentRoles].filter(Boolean);
+            p.certificates.push({ id: Store.newId('cert'), type: '', number: '', expiry: '', issued: '', issuer: '', firstIssued: '', roles, preferredRoles: [] });
+            dirty = true;
+            draw();
+          }, '', { id: 'addCert' }) : null,
+          existing ? looseImages() : null),
+        h('details', null, h('summary', null, 'Việc làm và hợp đồng'), h('div.grid3', null,
+          field('Trạng thái', sel(p, 'employmentStatus', Object.entries(C.EMPLOYMENT), 'Trạng thái')),
+          field('Vị trí theo hợp đồng', sel(p, 'department', [['', '—'], ...C.DEPARTMENTS.map((r) => [r, r])], 'Vị trí theo hợp đồng')),
+          field('Ngày bắt đầu làm', bind(p, 'hireDate', { type: 'date' })),
+          field('Ngày nghỉ việc', bind(p, 'terminationDate', { type: 'date' })),
+          field('Loại hợp đồng', sel(p, 'contractType', [['', 'Chưa xác định'], ['fixed', 'Có thời hạn'], ['indefinite', 'Không xác định thời hạn'], ['probation', 'Thử việc'], ['seasonal', 'Thời vụ']], 'Loại hợp đồng')),
+          field('Số hợp đồng', bind(p, 'contractNumber')),
+          field('Ngày ký', bind(p, 'contractSigned', { type: 'date' })),
+          field('Bắt đầu hợp đồng', bind(p, 'contractStart', { type: 'date' })),
+          field('Hết hạn hợp đồng', bind(p, 'contractEnd', { type: 'date' })),
+          field('Ghi chú', h('textarea', { rows: 2, disabled: !edit, value: p.employmentNotes || '', oninput: (e) => { p.employmentNotes = e.target.value; dirty = true; } })))));
+    };
+
+    function certBlock(c, i) {
+      const queued = S.outbox.filter((o) => o.type === 'image.upload' && o.personId === p.id && o.certId === c.id && o.status !== 'rejected').length;
+      const imgs = S.view.images.filter((x) => x.personId === p.id && x.certId === c.id);
+      const left = C.daysUntil(c.expiry);
+      const block = h('div.cert', { 'data-cert': c.id },
+        h('div.grid3', null,
+          field('Loại bằng *', bind(c, 'type', { 'data-f': 'type' })), field('Số bằng *', bind(c, 'number', { 'data-f': 'number' })),
+          field('Ngày hết hạn', bind(c, 'expiry', { placeholder: 'dd/mm/yyyy', 'data-f': 'expiry' }), left === null ? '' : left < 0 ? 'Đã hết hạn' : `Còn ${left} ngày`),
+          field('Ngày cấp', bind(c, 'issued', { placeholder: 'dd/mm/yyyy' })), field('Ngày cấp lần đầu', bind(c, 'firstIssued', { placeholder: 'dd/mm/yyyy' })), field('Cơ quan cấp', bind(c, 'issuer'))),
+        h('div.chips', null, h('small', null, 'Dùng cho:'), [p.primaryRole, ...p.concurrentRoles].filter(Boolean).map((r) => h('label.check', null, h('input', {
+          type: 'checkbox', checked: (c.roles || []).map(C.normRole).includes(r), disabled: !edit,
+          onchange: (e) => {
+            c.roles = e.target.checked ? [...(c.roles || []), r] : (c.roles || []).filter((x) => C.normRole(x) !== r);
+            c.preferredRoles = (c.preferredRoles || []).filter((x) => c.roles.includes(x));
+            dirty = true;
+          },
+        }), r))),
+        h('div.images', null, imgs.map(imageLink), queued ? badge(`${queued} ảnh chờ gửi`, 'warn') : null));
+      if (edit) {
+        const side = select({ 'aria-label': 'Mặt ảnh' }, [['MAT_TRUOC', 'Mặt trước'], ['MAT_SAU', 'Mặt sau'], ['BO_SUNG', 'Bổ sung']], 'MAT_TRUOC');
+        const ocr = h('input', { type: 'checkbox', checked: true });
+        const file = h('input', { type: 'file', accept: 'image/*', hidden: true, 'data-upload': c.id, onchange: async (e) => {
+          const f = e.target.files[0];
+          e.target.value = '';
+          if (!f) return;
+          try {
+            const img = await shrink(f);
+            if (!(await save(false))) return;
+            ocrTarget = c.id;
+            await Store.change({ type: 'image.upload', personId: p.id, certId: c.id, side: side.value, mimeType: img.mimeType, base64: img.base64, readOCR: ocr.checked });
+            toast(navigator.onLine ? 'Đang tải ảnh lên…' : 'Ảnh đã lưu trên máy, sẽ tải lên khi có mạng.', 'ok');
+            draw();
+          } catch (err) {
+            toast(err.message, 'bad');
+          }
+        } });
+        block.append(h('div.toolbar', null, side, h('label.check', null, ocr, 'Đọc chữ (OCR)'), button('📷 Chụp / chọn ảnh', () => file.click()), file,
+          button('Xoá bằng', async () => {
+            if (!(await confirmBox('Xoá bằng cấp', 'Xoá bằng này khỏi hồ sơ? Ảnh trên Drive vẫn được giữ.', 'Xoá'))) return;
+            p.certificates.splice(i, 1);
+            dirty = true;
+            draw();
+          }, 'ghost danger')));
+      }
+      return block;
+    }
+
+    function looseImages() {
+      const ids = new Set(p.certificates.map((c) => c.id));
+      const loose = S.view.images.filter((x) => x.personId === p.id && !ids.has(x.certId));
+      return loose.length ? h('div.images', null, h('small', null, 'Ảnh khác:'), loose.map(imageLink)) : null;
+    }
+
+    function imageLink(x) {
+      const label = x.side === 'MAT_TRUOC' ? 'Mặt trước' : x.side === 'MAT_SAU' ? 'Mặt sau' : 'Ảnh';
+      return button(`🖼 ${label}`, async () => {
+        try {
+          const res = await Store.call('image.get', { personId: p.id, fileId: x.fileId });
+          modal(p.name + ' · ' + label, h('img.full', { src: `data:${res.mimeType};base64,${res.base64}`, alt: label }), null, { wide: true });
+        } catch (e) {
+          toast(e.message, 'bad');
+        }
+      }, 'ghost', { title: x.fileName });
+    }
+
+    let close;
+    async function save(andClose) {
+      if (!edit) return false;
+      if (!p.name.trim() || !p.primaryRole) {
+        toast('Cần nhập họ tên và chức vụ.', 'bad');
+        return false;
+      }
+      if (!existing && !p.boatId) {
+        toast('Hãy chọn tàu mặc định.', 'bad');
+        return false;
+      }
+      if (p.certificates.some((c) => !c.type || !c.number)) {
+        toast('Mỗi bằng cần có loại bằng và số bằng.', 'bad');
+        return false;
+      }
+      if (p.contractStart && p.contractEnd && p.contractEnd < p.contractStart) {
+        toast('Ngày hết hạn hợp đồng không được trước ngày bắt đầu.', 'bad');
+        return false;
+      }
+      if (andClose && p.doc) {
+        const same = data.crew.filter((x) => x.id !== p.id && x.doc === p.doc);
+        if (same.length && !(await confirmBox('Trùng số CCCD', `Số CCCD này đang có ở hồ sơ: ${same.map((x) => x.name).join(', ')}. Vẫn lưu?`, 'Vẫn lưu'))) return false;
+      }
+      if (dirty || (!existing && !S.view.crew.some((x) => x.id === p.id))) {
+        const record = C.clone(p);
+        delete record.v;
+        record.role = record.primaryRole;
+        record.roles = [record.primaryRole, ...record.concurrentRoles].join(', ');
+        const cert = C.certFor(record, record.primaryRole);
+        record.certificate = cert.number;
+        record.expiry = cert.expiry;
+        dirty = false;
+        await Store.change({ type: 'crew.save', record });
+        if (andClose) toast('Đã lưu hồ sơ.', 'ok');
+      }
+      if (andClose) close();
+      return true;
+    }
+
+    /* Điền thông tin đọc được từ ảnh vào các ô còn trống. */
+    Views.onImage = (op, res) => {
+      if (op.personId !== p.id || !body.isConnected) return;
+      const c = p.certificates.find((x) => x.id === (op.certId || ocrTarget));
+      if (c && res.ocr) {
+        const map = { type: res.ocr.certificateType, number: res.ocr.certificateNumber, expiry: res.ocr.expiryDate, issued: res.ocr.issueDate, firstIssued: res.ocr.firstIssueDate };
+        for (const [k, v] of Object.entries(map)) {
+          if (v && !c[k]) {
+            c[k] = v;
+            dirty = true;
+          }
+        }
+      }
+      draw();
+    };
+
+    draw();
+    close = modal(existing ? p.name : 'Thêm thuyền viên', body,
+      (done) => [button(edit ? 'Huỷ' : 'Đóng', done), edit ? button('Lưu hồ sơ', () => save(true), 'primary', { id: 'saveCrew' }) : null],
+      { wide: true, onClose: () => (Views.onImage = null) });
+  }
+
+  /* Thu nhỏ ảnh trước khi gửi để tiết kiệm dung lượng. */
+  async function shrink(file) {
+    if (!/^image\//.test(file.type)) throw Error('Hãy chọn tệp ảnh.');
+    const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' }).catch(() => {
+      throw Error('Không đọc được ảnh này. Hãy dùng ảnh JPG hoặc PNG.');
+    });
+    const k = Math.min(1, MAX_SIDE / Math.max(bmp.width, bmp.height));
+    const canvas = h('canvas', { width: Math.round(bmp.width * k), height: Math.round(bmp.height * k) });
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(bmp, 0, 0, canvas.width, canvas.height);
+    const url = canvas.toDataURL('image/jpeg', 0.85);
+    return { mimeType: 'image/jpeg', base64: url.slice(url.indexOf(',') + 1) };
+  }
+})();

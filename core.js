@@ -1,0 +1,325 @@
+/* Quy tắc nghiệp vụ dùng chung (không đụng tới giao diện hay mạng). */
+(function (root) {
+  'use strict';
+  const ROLE_NAMES = { admin: 'Quản trị', coord: 'Điều hành', staff: 'Nhân viên tàu', manager: 'Quản lý' };
+  const REPORT_ROLES = ['Thuyền trưởng', 'Thuyền phó', 'Máy trưởng', 'Máy phó', 'Thủy thủ', 'Thợ máy', 'Phục vụ'];
+  const DEPARTMENTS = ['Thuyền trưởng', 'Thuyền phó', 'Máy trưởng', 'Máy phó', 'Bar trưởng', 'Bar phó', 'Bếp trưởng', 'Bếp phó'];
+  const LEAVE_TYPES = [
+    ['PN', 'Nghỉ phép năm'],
+    ['P', 'Ngày nghỉ theo quy định'],
+    ['Ô', 'Nghỉ ốm'],
+    ['RO', 'Việc riêng không lương'],
+    ['RC', 'Việc riêng có lương'],
+    ['TS', 'Thai sản'],
+    ['BU', 'Nghỉ bù'],
+  ];
+  const ATT_CODES = [
+    ['HD', 'Đi làm hướng dẫn viên theo điều động của công ty'],
+    ['X', 'Tàu đỗ nghỉ không khách'],
+    ['Sc', 'Tàu đỗ nghỉ do hỏng hóc phải sửa chữa'],
+    ['NĐ', 'Đi ngủ đêm'],
+    ['TV', 'Thăm vịnh trong ngày, đi Gia Luận'],
+    ['TN', 'Cứ đi tàu ngoài'],
+    ['LĐ', 'Khi tàu lên đà'],
+    ['BA', 'Khi tàu đi tránh bão'],
+    ['H', 'Đi học, đi họp'],
+    ['BU', 'Nghỉ bù'],
+    ['RC', 'Nghỉ việc riêng có lương theo chế độ (Ma chay, cưới hỏi)'],
+    ['RO', 'Nghỉ việc riêng không hưởng lương (Có xin phép và được chấp nhận)'],
+    ['KP', 'Trốn việc, tự ý nghỉ không phép hoặc không được chấp thuận'],
+    ['Ô', 'Nghỉ ốm'],
+    ['TS', 'Nghỉ thai sản'],
+    ['P', 'Ngày nghỉ theo qui định trong tháng'],
+    ['PN', 'Nghỉ phép năm'],
+  ];
+  const LEAVE_ATT_CODES = ['PN', 'Ô', 'RO', 'RC', 'TS', 'BU', 'P', 'KP'];
+  const STATUS = { pending: 'Chờ duyệt', approved: 'Đã duyệt', rejected: 'Từ chối' };
+  const EMPLOYMENT = { working: 'Đang làm việc', paused: 'Tạm nghỉ', left: 'Đã nghỉ việc' };
+  const TRIP_DEFAULTS = {
+    guests: '', arrival: '11:00', departure: '12:30', route: 'VHL2-Lưu trú', group: '',
+    ticketGuests: '', ticketPrice: '630', kayaks: '', kayakPrice: '160', water: '50', change: '',
+  };
+  const P_LIMIT_DEFAULT = 5;
+
+  const clone = (x) => JSON.parse(JSON.stringify(x));
+  const pad = (n) => String(n).padStart(2, '0');
+
+  function todayISO(now) {
+    return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(now || new Date());
+  }
+  function addDays(iso, n) {
+    const d = new Date(iso + 'T00:00:00Z');
+    d.setUTCDate(d.getUTCDate() + n);
+    return d.toISOString().slice(0, 10);
+  }
+  function monthDays(ym) {
+    const [y, m] = ym.split('-').map(Number);
+    const n = new Date(Date.UTC(y, m, 0)).getUTCDate();
+    return Array.from({ length: n }, (_, i) => `${ym}-${pad(i + 1)}`);
+  }
+  function viDate(iso) {
+    const m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    return m ? `${m[3]}/${m[2]}/${m[1]}` : String(iso || '');
+  }
+  function weekday(iso) {
+    return ['Chủ nhật', 'Thứ hai', 'Thứ ba', 'Thứ tư', 'Thứ năm', 'Thứ sáu', 'Thứ bảy'][new Date(iso + 'T00:00:00Z').getUTCDay()];
+  }
+  /* "dd/mm/yyyy" hoặc "yyyy-mm-dd" -> ISO, sai thì '' */
+  function toISO(v) {
+    v = String(v || '').trim();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(v)) return v;
+    const m = v.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+    return m ? `${m[3]}-${pad(m[2])}-${pad(m[1])}` : '';
+  }
+  function daysUntil(v, today) {
+    const d = toISO(v);
+    if (!d) return null;
+    const t = Date.parse(d + 'T00:00:00Z');
+    return isNaN(t) ? null : Math.round((t - Date.parse((today || todayISO()) + 'T00:00:00Z')) / 86400000);
+  }
+
+  function normRole(x) {
+    const r = String(x || '').normalize('NFC').trim().replace(/Thuỷ thủ/g, 'Thủy thủ').replace(/^Máy phó$/i, 'Máy phó');
+    if (/^Thuyền trưởng(\s*[12])?$/i.test(r)) return 'Thuyền trưởng';
+    if (/^Máy trưởng(\s*[12])?$/i.test(r)) return 'Máy trưởng';
+    if (r === 'Nhân viên phục vụ') return 'Phục vụ';
+    return r;
+  }
+  const splitRoles = (v) => (Array.isArray(v) ? v : String(v || '').split(/[,;\n|]+/)).map(normRole).filter(Boolean);
+  /* Chức vụ mặc định trước, các chức vụ kiêm sau. */
+  function qualifications(p) {
+    const all = [normRole(p.primaryRole || p.role), ...splitRoles(p.concurrentRoles), ...splitRoles(p.roles)];
+    return [...new Set(all.filter((r) => REPORT_ROLES.includes(r)))];
+  }
+  function primaryRole(p) {
+    return normRole(p.primaryRole || p.role) || qualifications(p)[0] || '';
+  }
+  /* Bằng dùng cho một chức vụ (giống bản cũ). */
+  function certFor(p, role) {
+    const list = Array.isArray(p.certificates) ? p.certificates : [];
+    const r = normRole(role);
+    const match = list.filter((c) => (c.roles || []).map(normRole).includes(r));
+    const cert = match.find((c) => (c.preferredRoles || []).map(normRole).includes(r)) || match[0];
+    if (cert) return { id: cert.id || '', number: cert.number || '', expiry: cert.expiry || '', type: cert.type || '' };
+    if (!list.length) return { id: '', number: p.certificate || '', expiry: p.expiry || '', type: '' };
+    return { id: '', number: '', expiry: '', type: '' };
+  }
+  function memberCert(p, member) {
+    return member.cert && member.cert.number ? member.cert : certFor(p, member.role);
+  }
+
+  const covers = (l, date) => l.from <= date && date <= l.to;
+  function leaveOn(leaves, personId, date, status) {
+    return leaves.find((l) => l.personId === personId && l.status === (status || 'approved') && covers(l, date)) || null;
+  }
+  const isWorking = (p) => (p.employmentStatus || 'working') === 'working';
+  const byName = (a, b) => String(a.name).localeCompare(String(b.name), 'vi');
+  const byOrder = (a, b) => (Number(a.order) || 999) - (Number(b.order) || 999) || byName(a, b);
+
+  /* Danh sách chạy tàu mặc định cho một ngày chưa lập. Mỗi tàu chỉ 1 thuyền trưởng, 1 máy trưởng. */
+  function newTrip(date, data) {
+    const trip = { id: date, selected: data.boats.map((b) => b.id), boats: {}, locked: false };
+    for (const b of data.boats) {
+      const taken = {};
+      const crew = [];
+      for (const p of data.crew.filter((p) => p.boatId === b.id && isWorking(p)).sort(byOrder)) {
+        if (leaveOn(data.leaves, p.id, date)) continue;
+        const role = primaryRole(p) || 'Phục vụ';
+        if (role === 'Thuyền trưởng' || role === 'Máy trưởng') {
+          if (taken[role]) continue;
+          taken[role] = true;
+        }
+        crew.push({ id: p.id, role });
+      }
+      trip.boats[b.id] = Object.assign({}, TRIP_DEFAULTS, { crew });
+    }
+    return trip;
+  }
+
+  function sortMembers(members, crewById) {
+    const rank = (m) => {
+      const i = REPORT_ROLES.indexOf(normRole(m.role));
+      return i < 0 ? 99 : i;
+    };
+    return members
+      .filter((m) => crewById[m.id])
+      .slice()
+      .sort((a, b) => rank(a) - rank(b) || byName(crewById[a.id], crewById[b.id]));
+  }
+  const indexBy = (list, key) => list.reduce((m, x) => ((m[x[key || 'id']] = x), m), Object.create(null));
+
+  /* Lỗi (chặn chốt/xuất) và cảnh báo của một ngày. */
+  function tripIssues(trip, data) {
+    const errors = [];
+    const warnings = [];
+    const crewById = indexBy(data.crew);
+    const seen = Object.create(null);
+    if (!trip.selected.length) errors.push('Chưa chọn tàu hoạt động');
+    for (const b of data.boats) {
+      if (!trip.selected.includes(b.id)) continue;
+      const v = trip.boats[b.id];
+      if (!v) continue;
+      const count = (x) => x !== '' && x != null && Number.isInteger(Number(x)) && Number(x) >= 0;
+      if (!count(v.guests)) errors.push(`${b.name}: thiếu số khách đăng ký`);
+      if (!v.arrival || !v.departure) errors.push(`${b.name}: thiếu giờ vào/rời cảng`);
+      if (!v.route) errors.push(`${b.name}: thiếu tuyến hành trình`);
+      if (v.ticketGuests !== '' && v.ticketGuests != null && !count(v.ticketGuests)) errors.push(`${b.name}: số khách tính vé không hợp lệ`);
+      if (!v.crew.length) warnings.push(`${b.name}: chưa phân công thuyền viên`);
+      for (const role of ['Thuyền trưởng', 'Máy trưởng']) {
+        const n = v.crew.filter((m) => normRole(m.role) === role).length;
+        if (!n) warnings.push(`${b.name}: chưa có ${role.toLowerCase()}`);
+        if (n > 1) warnings.push(`${b.name}: có ${n} ${role.toLowerCase()}`);
+      }
+      for (const m of v.crew) {
+        const p = crewById[m.id];
+        if (!p) {
+          errors.push(`${b.name}: có thuyền viên không còn trong danh bạ`);
+          continue;
+        }
+        if (seen[m.id]) errors.push(`${p.name} đang ở cả ${seen[m.id]} và ${b.name}`);
+        seen[m.id] = b.name;
+        if (leaveOn(data.leaves, m.id, trip.id)) errors.push(`${p.name} đang nghỉ nhưng có tên trên ${b.name}`);
+        if (leaveOn(data.leaves, m.id, trip.id, 'pending')) warnings.push(`${p.name} có đơn xin nghỉ đang chờ duyệt`);
+        if (p.doc !== undefined && (!p.doc || !p.dob)) warnings.push(`${b.name}: ${p.name} thiếu CCCD hoặc ngày sinh`);
+        if (p.doc !== undefined) {
+          const cert = memberCert(p, m);
+          const left = daysUntil(cert.expiry, trip.id);
+          if (left !== null && left < 0) warnings.push(`${p.name}: bằng đã hết hạn`);
+        }
+      }
+    }
+    return { errors, warnings };
+  }
+
+  /* Chỉ số tra cứu để tính công nhanh cho cả tháng. */
+  function attendanceIndex(data) {
+    const trips = indexBy(data.trips);
+    const adjust = Object.create(null);
+    for (const a of data.adjust) adjust[a.date + '|' + a.personId] = a;
+    const leaves = Object.create(null);
+    for (const l of data.leaves) if (l.status === 'approved') (leaves[l.personId] = leaves[l.personId] || []).push(l);
+    const assigned = Object.create(null);
+    for (const t of data.trips) {
+      const m = (assigned[t.id] = Object.create(null));
+      for (const bid of t.selected) for (const c of (t.boats[bid] || { crew: [] }).crew) m[c.id] = bid;
+    }
+    return { trips, adjust, leaves, assigned };
+  }
+  /* Thứ tự ưu tiên: sửa tay > nghỉ đã duyệt > danh sách ngày ĐÃ CHỐT (NĐ / X / P). */
+  function attendanceCode(index, date, p) {
+    const adj = index.adjust[date + '|' + p.id];
+    if (adj) return adj.code;
+    const leave = (index.leaves[p.id] || []).find((l) => covers(l, date));
+    if (leave) return leave.type;
+    const t = index.trips[date];
+    if (!t || !t.locked) return '';
+    if (index.assigned[date][p.id]) return 'NĐ';
+    return p.boatId && !t.selected.includes(p.boatId) ? 'X' : 'P';
+  }
+
+  const RANK = ['thuyền trưởng', 'thuyền phó', 'máy trưởng', 'máy phó', 'thợ máy', 'thủy thủ', 'phục vụ'];
+  function sortPeople(people, boats) {
+    const order = indexBy(boats.map((b, i) => ({ id: b.id, i })));
+    const boat = (p) => (order[p.boatId] ? order[p.boatId].i : 999);
+    const rank = (p) => {
+      const i = RANK.indexOf(primaryRole(p).toLocaleLowerCase('vi'));
+      return i < 0 ? 99 : i;
+    };
+    return people.slice().sort((a, b) => boat(a) - boat(b) || rank(a) - rank(b) || byName(a, b));
+  }
+
+  /*
+   * Áp một thay đổi lên bản dữ liệu trên máy (để thấy ngay, kể cả khi mất mạng).
+   * Máy chủ áp cùng quy tắc và là nơi quyết định cuối cùng.
+   */
+  function applyOp(data, op, user) {
+    const upsert = (list, rec) => {
+      const i = list.findIndex((x) => x.id === rec.id);
+      if (i < 0) list.push(rec);
+      else list[i] = rec;
+    };
+    const remove = (list, id) => {
+      const i = list.findIndex((x) => x.id === id);
+      if (i >= 0) list.splice(i, 1);
+    };
+    const dropFromTrips = (leave) => {
+      for (const t of data.trips) {
+        if (!covers(leave, t.id)) continue;
+        for (const bid in t.boats) t.boats[bid].crew = t.boats[bid].crew.filter((c) => c.id !== leave.personId);
+      }
+    };
+    const keepV = (list, rec) => {
+      const old = list.find((x) => x.id === rec.id);
+      return Object.assign({}, rec, { v: old ? old.v : 0 });
+    };
+    switch (op.type) {
+      case 'boat.save':
+        upsert(data.boats, keepV(data.boats, clone(op.record)));
+        data.boats.sort((a, b) => (a.order || 0) - (b.order || 0));
+        break;
+      case 'crew.save':
+        upsert(data.crew, keepV(data.crew, clone(op.record)));
+        break;
+      case 'trip.save': {
+        const rec = keepV(data.trips, clone(op.record));
+        if (rec.locked && !rec.lockedBy) rec.lockedBy = user.username;
+        upsert(data.trips, rec);
+        break;
+      }
+      case 'leave.save': {
+        const rec = keepV(data.leaves, clone(op.record));
+        rec.status = user.role === 'staff' ? 'pending' : 'approved';
+        rec.reason = '';
+        upsert(data.leaves, rec);
+        if (rec.status === 'approved') dropFromTrips(rec);
+        break;
+      }
+      case 'leave.delete':
+        remove(data.leaves, op.id);
+        break;
+      case 'leave.decide': {
+        const l = data.leaves.find((x) => x.id === op.id);
+        if (l) {
+          l.status = op.decision;
+          l.reason = op.reason || '';
+          if (l.status === 'approved') dropFromTrips(l);
+        }
+        break;
+      }
+      case 'adjust.set': {
+        const id = op.date + '|' + op.personId;
+        if (!op.code) remove(data.adjust, id);
+        else upsert(data.adjust, keepV(data.adjust, { id, date: op.date, personId: op.personId, code: op.code, reason: op.reason || '' }));
+        break;
+      }
+      case 'quota.set':
+        upsert(data.settings, keepV(data.settings, { id: 'quota:' + op.month, value: Number(op.value) }));
+        break;
+    }
+    return data;
+  }
+
+  /* Bản ghi mà một thay đổi tác động tới. */
+  function opTarget(op) {
+    switch (op.type) {
+      case 'boat.save': return ['boats', op.record.id];
+      case 'crew.save': return ['crew', op.record.id];
+      case 'trip.save': return ['trips', op.record.id];
+      case 'leave.save': return ['leaves', op.record.id];
+      case 'leave.delete':
+      case 'leave.decide': return ['leaves', op.id];
+      case 'adjust.set': return ['adjust', op.date + '|' + op.personId];
+      case 'quota.set': return ['settings', 'quota:' + op.month];
+      default: return ['', ''];
+    }
+  }
+
+  const api = {
+    ROLE_NAMES, REPORT_ROLES, DEPARTMENTS, LEAVE_TYPES, ATT_CODES, LEAVE_ATT_CODES, STATUS, EMPLOYMENT, TRIP_DEFAULTS, P_LIMIT_DEFAULT,
+    clone, pad, todayISO, addDays, monthDays, viDate, weekday, toISO, daysUntil, normRole, splitRoles, qualifications, primaryRole,
+    certFor, memberCert, covers, leaveOn, isWorking, byName, byOrder, newTrip, sortMembers, indexBy, tripIssues,
+    attendanceIndex, attendanceCode, sortPeople, applyOp, opTarget,
+  };
+  root.Core = api;
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+})(typeof self !== 'undefined' ? self : globalThis);
