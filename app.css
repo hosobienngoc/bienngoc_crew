@@ -101,7 +101,8 @@ select.add{border-style:dashed}
 .leave-layout>.leave-list:only-child{grid-column:1/-1}
 .leave-form{display:flex;flex-direction:column;gap:10px}.leave-form h2,.leave-form .toolbar{margin:0}
 .picklist{display:flex;flex-direction:column;gap:4px;max-height:320px;overflow:auto}
-.picklist button{text-align:left;min-height:46px}
+/* flex:none để danh sách dài cuộn được, không ép dẹt từng dòng. */
+.picklist button{flex:none;text-align:left;min-height:46px;padding:7px 12px;line-height:1.35}
 .chosen{display:flex;justify-content:space-between;align-items:center;background:var(--tint);border-radius:8px;padding:8px 10px}
 ul.rows{list-style:none;margin:0;padding:0}
 ul.rows li{display:flex;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid #f1ebeb;flex-wrap:wrap}
@@ -183,7 +184,7 @@ svg.chart .bar{fill:var(--brand)}svg.chart text{font-size:9px;text-anchor:middle
 @media (max-width:1000px){.dash-cols{grid-template-columns:minmax(0,1fr)}.dash-cols{gap:0}}
 .filebtn{display:inline-flex;align-items:center;justify-content:center;min-height:38px;padding:6px 14px;border:1px solid var(--line);border-radius:8px;background:#fff;cursor:pointer;position:relative;overflow:hidden}
 .filebtn.primary{background:var(--brand);border-color:var(--brand);color:#fff}
-.filebtn input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;height:100%}
+.filebtn input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;height:100%;min-height:0;padding:0}
 .filebtn:focus-within{outline:3px solid #d07a87;outline-offset:1px}
 .roster-bar{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-bottom:10px;border-left:4px solid var(--brand)}
 .roster-send{display:flex;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid #f1ebeb}
@@ -229,6 +230,8 @@ figure.roster-photo{margin:0 0 12px;position:sticky;top:52px;display:flex;flex-d
   .brand>span{display:none}
   .count{position:absolute;top:2px;right:18%}
   .leave-layout{grid-template-columns:minmax(0,1fr)}
+  .grid2.dates{grid-template-columns:minmax(0,1fr)}
+  .picklist{max-height:min(46vh,360px);-webkit-overflow-scrolling:touch}
   .sticky{bottom:62px}
   .tiles{grid-template-columns:repeat(2,minmax(0,1fr))}.tile b{font-size:24px}
   .calendar.big .day{min-height:48px;padding:2px}.calendar.big .info{display:none}
@@ -239,3 +242,23 @@ figure.roster-photo{margin:0 0 12px;position:sticky;top:52px;display:flex;flex-d
 #homeLeave{margin-bottom:12px}
 .ticket-lines{display:flex;gap:6px 24px;flex-wrap:wrap;margin-top:8px;color:var(--muted);font-size:14px}.ticket-lines b{color:var(--text)}
 .crew-list{margin:0;padding-left:22px}.crew-list li{padding:4px 0}
+.total-count{white-space:nowrap;min-width:max-content}
+@media (max-width:700px){
+  .datebar .label{display:none}
+  .datebar .grow{order:9;flex:1 1 60%}.datebar .badge{order:10}
+  .actions{flex-wrap:nowrap;gap:6px}.actions button{flex:1;min-width:0;padding:6px 4px;line-height:1.2}
+  .actions.editbar{flex-wrap:wrap}
+  /* Bảng danh sách thành từng thẻ, không phải vuốt ngang. */
+  .cards-wrap{max-height:none;overflow:visible;background:none;border:0;border-radius:0}
+  table.cards,table.cards tbody{display:block}table.cards thead{display:none}
+  table.cards tr{display:block;background:#fff;border:1px solid var(--line);border-radius:10px;padding:8px 12px;margin-bottom:8px}
+  table.cards td{display:flex;flex-wrap:wrap;gap:4px 8px;border:0;padding:2px 0;overflow-wrap:anywhere}
+  table.cards td[data-label]::before{content:attr(data-label);color:var(--muted);font-size:13px;width:92px;flex:none}
+  table.cards td:empty{display:none}
+}
+/* iPhone: ô ngày, tháng, giờ mặc định rộng cố định và tràn khỏi khung. */
+@supports (-webkit-touch-callout:none){
+  input[type=date],input[type=month],input[type=time]{-webkit-appearance:none;appearance:none;display:block;min-width:0;max-width:100%}
+  input::-webkit-date-and-time-value{text-align:left;margin:0;min-height:1.4em}
+  .toolbar input[type=date],.toolbar input[type=month]{min-width:10.5em}
+}

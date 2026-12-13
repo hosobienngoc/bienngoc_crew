@@ -61,11 +61,11 @@
       card.append(h('p.muted', null, 'Đang tải…'));
       return card;
     }
-    card.append(h('div.scroll-x', null, h('table.list', null,
+    card.append(h('div.scroll-x.cards-wrap', null, h('table.list.cards', null,
       h('thead', null, h('tr', null, ['Tên đăng nhập', 'Tên hiển thị', 'Quyền', 'Tàu', 'Trạng thái', ''].map((x) => h('th', null, x)))),
       h('tbody', null, users.map((u) => h('tr', { 'data-user': u.username },
-        h('td', null, u.username), h('td', null, u.name), h('td', null, C.ROLE_NAMES[u.role]), h('td', null, S.view.boats.find((b) => b.id === u.boatId)?.name || ''),
-        h('td', null, !u.active ? badge('Đã khoá', 'bad') : u.locked ? badge('Tạm khoá', 'warn') : u.mustChange ? badge('Chưa đổi mật khẩu', 'warn') : badge('Hoạt động', 'ok')),
+        h('td', null, h('strong', null, u.username)), h('td', { 'data-label': 'Tên hiển thị' }, u.name), h('td', { 'data-label': 'Quyền' }, C.ROLE_NAMES[u.role]), h('td', { 'data-label': 'Tàu' }, S.view.boats.find((b) => b.id === u.boatId)?.name || ''),
+        h('td', { 'data-label': 'Trạng thái' }, !u.active ? badge('Đã khoá', 'bad') : u.locked ? badge('Tạm khoá', 'warn') : u.mustChange ? badge('Chưa đổi mật khẩu', 'warn') : badge('Hoạt động', 'ok')),
         h('td.row-actions', null, button('Sửa', () => editUser(u), 'ghost'),
           button('Cấp lại mật khẩu', async () => {
             if (!(await confirmBox('Cấp lại mật khẩu', `Tài khoản ${u.username} sẽ bị đăng xuất trên mọi thiết bị.`, 'Cấp lại'))) return;

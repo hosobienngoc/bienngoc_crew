@@ -66,7 +66,7 @@
       }
       card.append(
         h('div.toolbar', null, quick('Hôm nay', today, today), quick('Ngày mai', C.addDays(today, 1), C.addDays(today, 1))),
-        h('div.grid2', null,
+        h('div.grid2.dates', null,
           field('Từ ngày', h('input', { type: 'date', id: 'leaveFrom', 'data-k': 'leave.from', value: form.from, onchange: (e) => { form.from = e.target.value; if (form.to < form.from) form.to = form.from; App.render(); } })),
           field('Đến ngày', h('input', { type: 'date', id: 'leaveTo', 'data-k': 'leave.to', value: form.to, min: form.from, onchange: (e) => { form.to = e.target.value; App.render(); } }))),
         field('Loại nghỉ', select({ id: 'leaveType', 'data-k': 'leave.type', onchange: (e) => (form.type = e.target.value) }, C.LEAVE_TYPES.map(([c, n]) => [c, `${n} (${c})`]), form.type)),
