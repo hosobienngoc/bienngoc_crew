@@ -159,7 +159,7 @@
       h('strong', null, `${bad.length} thay đổi chưa được lưu lên máy chủ`),
       bad.map((op) => h('div.problem', null,
         h('span', null, describe(op), ': ', op.status === 'conflict'
-          ? 'người khác đã sửa trước bạn. Chọn bản muốn giữ.'
+          ? 'dữ liệu trên máy chủ đã được sửa ở nơi khác. Màn hình đang hiện bản của máy này (chưa lưu). Chọn bản muốn giữ.'
           : op.message),
         op.status === 'conflict' ? button('Giữ bản của tôi', () => Store.keepMine(op.opId), 'primary') : null,
         button(op.status === 'conflict' ? 'Giữ bản trên máy chủ' : 'Bỏ thay đổi này', () => Store.discard(op.opId)))));
@@ -167,7 +167,7 @@
 
   function accountMenu() {
     modal(S.user.name || S.user.username, h('div.stack', null,
-      h('p.muted', null, `Tài khoản ${S.user.username} · ${C.ROLE_NAMES[S.user.role]} · phiên bản 1.5.1`)),
+      h('p.muted', null, `Tài khoản ${S.user.username} · ${C.ROLE_NAMES[S.user.role]} · phiên bản 1.5.2`)),
     (close) => [
       button('Đổi mật khẩu', () => { close(); changeDialog(); }),
       button('Đăng xuất', async () => {

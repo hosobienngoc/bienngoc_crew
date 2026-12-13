@@ -202,7 +202,8 @@
     const view = C.clone(state.base);
     view.rosters = view.rosters || [];
     for (const op of state.outbox) {
-      if (op.status === 'queued' || op.status === 'sending') C.applyOp(view, op, state.user);
+      // Bản đang chờ bạn chọn (xung đột) vẫn hiện trên màn hình, để không bị "quay về dữ liệu cũ".
+      if (op.status !== 'rejected' && !isUpload(op)) C.applyOp(view, op, state.user);
     }
     state.view = view;
   }
@@ -230,9 +231,19 @@
       const target = C.opTarget(op).join('/');
       const sameKey = state.outbox.filter((o) => o.status === 'queued' && !isUpload(o) && C.opTarget(o).join('/') === target);
       const last = sameKey[sameKey.length - 1];
+      const held = state.outbox.find((o) => o.status === 'conflict' && C.opTarget(o).join('/') === target);
+      if (held && held.type === op.type && MERGEABLE.includes(op.type)) {
+        // Sửa tiếp bản đang xung đột: gộp vào đó để lựa chọn luôn là nội dung mới nhất.
+        Object.assign(held, op, { opId: op.opId, base: held.base, status: 'conflict', current: held.current });
+        api.onNote('Thay đổi này chưa lên máy chủ. Hãy chọn bản muốn giữ ở khung phía trên.', 'warn');
+        rebuild();
+        continue;
+      }
+      if (held && op.type === 'leave.delete') state.outbox = state.outbox.filter((o) => o !== held);
       if (op.type === 'leave.delete' && sameKey.length && sameKey[0].type === 'leave.save' && sameKey[0].base === 0) {
         state.outbox = state.outbox.filter((o) => !sameKey.includes(o));
-      } else if (last && last.type === op.type && MERGEABLE.includes(op.type)) {
+      } else if (last && !last.sent && last.type === op.type && MERGEABLE.includes(op.type)) {
+        // Chỉ gộp vào thay đổi chưa từng gửi: thay đổi đã gửi có thể máy chủ đã ghi rồi.
         const keep = { opId: last.opId, base: last.base, status: 'queued' };
         Object.assign(last, op, keep);
       } else {
@@ -253,7 +264,7 @@
   }
   function rebase(table, id, from, to) {
     for (const o of state.outbox) {
-      if (o.status !== 'queued' || isUpload(o)) continue;
+      if ((o.status !== 'queued' && o.status !== 'sending') || isUpload(o)) continue;
       const [t, i] = C.opTarget(o);
       if (t === table && i === id && o.base === from) o.base = to;
     }
@@ -263,10 +274,12 @@
     for (let round = 0; round < 10; round++) {
       const batch = state.outbox.filter((o) => o.status === 'queued' && !isUpload(o)).slice(0, 100);
       if (!batch.length) return;
-      batch.forEach((o) => (o.status = 'sending'));
+      batch.forEach((o) => Object.assign(o, { status: 'sending', sent: true }));
+      await saveOutbox();
+      const sentBase = new Map(batch.map((o) => [o, o.base]));
       let res;
       try {
-        res = await call('push', { ops: batch.map((o) => { const x = Object.assign({}, o); delete x.status; delete x.label; return x; }) });
+        res = await call('push', { ops: batch.map((o) => { const x = Object.assign({}, o); delete x.status; delete x.label; delete x.sent; return x; }) });
       } catch (e) {
         batch.forEach((o) => (o.status = 'queued'));
         throw e;
@@ -288,6 +301,9 @@
             rebase(b.entity, b.id, b.from, b.to);
           });
           if (r.note) api.onNote(r.note);
+        } else if (r.status === 'conflict' && op.base !== sentBase.get(op)) {
+          // Phiên bản chỉ lệch do chính thay đổi trước của máy này: gửi lại, không hỏi người dùng.
+          op.status = 'queued';
         } else if (r.status === 'conflict') {
           op.status = 'conflict';
           op.current = r.current;
@@ -296,6 +312,8 @@
           op.message = r.message;
         }
       }
+      // Cập nhật ngay, để thao tác tiếp theo dùng đúng phiên bản trong khi còn đang tải dữ liệu về.
+      rebuild();
       await saveOutbox();
     }
   }
@@ -351,6 +369,7 @@
     if (!res.unchanged) {
       state.base = res.data;
       state.from = res.from;
+      rebuild();
       return true;
     }
     return false;
