@@ -9,6 +9,15 @@
   let anchor = null;
 
   const tone = (code) => (code === 'NĐ' ? 'nd' : code === 'X' ? 'x' : code === 'P' ? 'p' : code ? 'leave' : '');
+  /* Điện thoại: tên ngắn và màu của từng ký hiệu. */
+  const SHORT = {
+    NĐ: 'Ngủ đêm', HD: 'Hướng dẫn viên', TV: 'Thăm vịnh', TN: 'Đi tàu ngoài', H: 'Học, họp', X: 'Tàu đỗ', Sc: 'Sửa chữa', LĐ: 'Lên đà', BA: 'Tránh bão',
+    P: 'Nghỉ trong tháng', PN: 'Phép năm', BU: 'Nghỉ bù', RC: 'Việc riêng có lương', TS: 'Thai sản', Ô: 'Nghỉ ốm', RO: 'Việc riêng không lương', KP: 'Không phép',
+  };
+  const GROUPS = { night: ['NĐ'], work: ['HD', 'TV', 'TN', 'H'], idle: ['X', 'LĐ', 'BA'], repair: ['Sc'], rest: ['P'], leave: ['PN', 'BU', 'RC', 'TS'], sick: ['Ô'], bad: ['RO', 'KP'] };
+  const kind = (code) => (code ? 'k-' + (Object.keys(GROUPS).find((g) => GROUPS[g].includes(code)) || 'idle') : '');
+  const mark = (code) => h('b.code', { class: kind(code) }, code);
+  const usedCodes = (rows) => C.ATT_CODES.filter(([c]) => rows.some((r) => r.tally[c]));
 
   Views.attendance = function (root) {
     const data = S.view;
@@ -42,7 +51,7 @@
       selected.clear();
       App.render();
     };
-    const toolbar = h('div.toolbar', null,
+    const toolbar = h('div.toolbar.att-tools', null,
       button('‹', () => shift(-1), '', { 'aria-label': 'Tháng trước' }),
       h('input', { type: 'month', 'data-k': 'att.month', id: 'attMonth', 'aria-label': 'Tháng', value: filter.month, onchange: (e) => e.target.value && setMonth(e.target.value) }),
       button('›', () => shift(1), '', { 'aria-label': 'Tháng sau' }),
@@ -75,7 +84,7 @@
       footer(root, rows, limit, boatName, edit);
       return;
     }
-    if (staff || matchMedia('(max-width: 700px)').matches) {
+    if (isPhone()) {
       phone(root, rows, keys, index, boatName, limit, edit);
       return;
     }
@@ -158,9 +167,23 @@
     }
   };
 
+  const isPhone = () => S.user.role === 'staff' || matchMedia('(max-width: 700px)').matches;
+
+  /* Chú thích ký hiệu: các ký hiệu đang có trong tháng, mở ra xem toàn bộ. */
+  function legend(rows) {
+    const line = ([c, n]) => h('li', null, mark(c), h('span', null, n));
+    const used = usedCodes(rows);
+    return h('section.card.att-legend', null,
+      h('h2', null, 'Chú thích ký hiệu'),
+      used.length ? h('ul', null, used.map(line)) : h('p.muted', null, 'Tháng này chưa có công.'),
+      h('details', { open: filter.allCodes, ontoggle: (e) => { filter.allCodes = e.target.open; } }, h('summary', null, 'Xem tất cả ký hiệu'),
+        h('ul', null, C.ATT_CODES.filter(([c]) => !used.some((u) => u[0] === c)).map(line))));
+  }
+
   function footer(root, rows, limit, boatName, edit) {
     const over = rows.filter((r) => (r.tally.P || 0) > limit);
-    root.append(h('section.card', null,
+    // h() bỏ qua null; root.append thì không, nên gom vào một khung.
+    root.append(h('div', null, h('section.card', null,
       h('h2', null, 'Ngày nghỉ theo quy định (P)'),
       h('div.toolbar', null, h('span', null, 'Hạn mức trong tháng:'),
         edit ? h('input.num', { type: 'number', min: 0, max: 31, 'data-k': 'att.quota', 'aria-label': 'Hạn mức ngày P', value: limit, onchange: (e) => {
@@ -170,29 +193,49 @@
         } }) : h('b', null, limit), h('span', null, 'ngày/người')),
       over.length ? h('ul', null, over.map((r) => h('li', null, `${r.p.name} (${boatName(r.p.boatId)}): ${r.tally.P} ngày, vượt ${r.tally.P - limit}`)))
         : h('p.muted', null, 'Không ai vượt hạn mức.')),
-    h('details.card', null, h('summary', null, 'Ý nghĩa các mã công'), h('dl.legend', null, C.ATT_CODES.map(([c, n]) => [h('dt', null, c), h('dd', null, n)]))));
+    isPhone() ? null : h('details.card', null, h('summary', null, 'Ý nghĩa các mã công'), h('dl.legend', null, C.ATT_CODES.map(([c, n]) => [h('dt', null, c), h('dd', null, n)])))));
   }
 
-  /* Điện thoại: danh sách người, bấm để xem lịch tháng. */
+  const WEEK = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
+  const leadOf = (keys) => (new Date(keys[0] + 'T00:00:00Z').getUTCDay() + 6) % 7;
+
+  function calendar(r, keys, edit, index) {
+    const today = C.todayISO();
+    return h('div.calendar.colored', null,
+      WEEK.map((d) => h('b', null, d)),
+      Array.from({ length: leadOf(keys) }, () => h('span')),
+      keys.map((k, j) => h('button.day', { type: 'button', class: [kind(r.codes[j]), k === today ? 'today' : ''].filter(Boolean).join(' '), disabled: !edit, 'aria-label': `${C.viDate(k)}: ${SHORT[r.codes[j]] || 'chưa có công'}`, onclick: () => editOne(r.p, k, index) },
+        h('small', null, Number(k.slice(8))), h('strong', null, r.codes[j] || ''))));
+  }
+
+  /* Điện thoại: mỗi người một thẻ có thanh tỷ lệ và số ngày theo ký hiệu; bấm để xem lịch tháng. */
   function phone(root, rows, keys, index, boatName, limit, edit) {
     if (!rows.length) {
       root.append(h('p.note', null, S.syncing ? 'Đang tải…' : 'Không có dữ liệu.'));
       return;
     }
+    root.append(legend(rows));
+    const todayAt = keys.indexOf(C.todayISO());
     root.append(h('div.people', null, rows.map((r) => {
       const isOpen = filter.person === r.p.id;
-      const summary = C.ATT_CODES.map((c) => c[0]).filter((c) => r.tally[c]).map((c) => `${c}: ${r.tally[c]}`).join(' · ') || 'Chưa có công';
+      const used = usedCodes([r]).map((c) => c[0]);
+      const now = todayAt < 0 ? '' : r.codes[todayAt];
+      const bar = h('div.att-bar', { 'aria-hidden': 'true' }, used.map((c) => {
+        const part = h('i', { class: kind(c) });
+        part.style.flexGrow = r.tally[c];
+        return part;
+      }));
       const card = h('section.card.person', { 'data-person': r.p.id },
         h('button.head', { type: 'button', 'aria-expanded': String(isOpen), onclick: () => { filter.person = isOpen ? '' : r.p.id; App.render(); } },
-          h('strong', null, r.p.name), h('small', null, `${C.primaryRole(r.p)} · ${boatName(r.p.boatId)}`), h('small', { class: (r.tally.P || 0) > limit ? 'bad' : '' }, summary)));
-      if (isOpen) {
-        const lead = (new Date(keys[0] + 'T00:00:00Z').getUTCDay() + 6) % 7;
-        card.append(h('div.calendar', null,
-          ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'].map((d) => h('b', null, d)),
-          Array.from({ length: lead }, () => h('span')),
-          keys.map((k, j) => h('button.day', { type: 'button', class: tone(r.codes[j]), disabled: !edit, onclick: () => editOne(r.p, k, index) },
-            h('small', null, Number(k.slice(8))), h('strong', null, r.codes[j] || '·')))));
-      }
+          h('span.who-line', null,
+            h('span.grow', null, h('strong', null, r.p.name), h('small', null, `${C.primaryRole(r.p)} · ${boatName(r.p.boatId)}`)),
+            now ? h('span.today-code', null, h('small', null, 'Hôm nay'), mark(now)) : null),
+          used.length ? bar : null,
+          h('span.chips', null, used.length
+            ? used.map((c) => h('span.chip', { class: c === 'P' && r.tally.P > limit ? 'over' : '' }, mark(c), h('span', null, SHORT[c] || c), h('em', null, r.tally[c])))
+            : h('small', null, 'Chưa có công')),
+          h('span.more', null, isOpen ? 'Thu gọn lịch ▲' : 'Xem lịch từng ngày ▼')));
+      if (isOpen) card.append(calendar(r, keys, edit, index));
       return card;
     })));
   }
@@ -225,6 +268,13 @@
           return h('button.day', { type: 'button', class: tone(code) + (adj ? ' adj' : ''), disabled: !edit, title: info || null, 'data-day': k, onclick: () => editOne(p, k, index) },
             h('small', null, Number(k.slice(8))), h('strong', null, code || '·'), h('span.info', null, info));
         }))));
+    if (isPhone()) {
+      // Cùng bảng màu với danh sách.
+      root.querySelectorAll('.one .calendar.big .day').forEach((el, j) => r.codes[j] && el.classList.add(kind(r.codes[j])));
+      root.querySelector('.one .calendar.big').classList.add('colored');
+      root.querySelector('.one .tallies').replaceChildren(...usedCodes([r]).map(([c]) => h('span.chip', null, mark(c), h('span', null, SHORT[c] || c), h('em', null, r.tally[c]))));
+      root.append(legend([r]));
+    }
   }
 
   function editOne(p, date, index) {
