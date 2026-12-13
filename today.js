@@ -215,7 +215,7 @@
     const { editable, save } = ctx;
     const k = (name) => `${b.id}.${name}`;
     if (!m) {
-      return h('div.slot.empty', { 'data-slot': role },
+      return h('div.slot.empty', { 'data-slot': role, class: editable ? '' : 'ro' },
         h('span.role', null, role),
         editable
           ? h('select.person', {
@@ -243,7 +243,7 @@
     }
     const roles = [...new Set([m.role, ...C.qualifications(p), ...C.REPORT_ROLES])];
     const defaultCert = hasDoc ? C.certFor(p, m.role).number : '';
-    return h('div.slot', { 'data-member': m.id },
+    return h('div.slot', { 'data-member': m.id, class: editable ? '' : 'ro' },
       editable
         ? select({ class: 'role', 'data-k': k('role.' + m.id), 'aria-label': 'Chức danh của ' + p.name, onchange: (e) => update((x) => { x.role = e.target.value; delete x.cert; }) }, roles.map((r) => [r, r]), m.role)
         : h('span.role', null, m.role),
@@ -262,7 +262,7 @@
             const c = certs.find((y) => y.id === e.target.value);
             if (c) x.cert = { id: c.id, number: c.number, expiry: c.expiry || '' };
             else delete x.cert;
-          }) }, [['', defaultCert ? 'Mặc định · ' + defaultCert : '— Chưa có bằng —'], ...certs.map((c) => [c.id, `${c.type} · ${c.number}`])], m.cert?.id || '')
+          }) }, [['', defaultCert ? defaultCert + ' (mặc định)' : '— Chưa có bằng —'], ...certs.map((c) => [c.id, `${c.type} · ${c.number}`])], m.cert?.id || '')
         : h('span.cert-pick', null, cert.number || '—'),
       status || h('small.expiry'),
       editable ? button('✕', () => update((x, boat) => boat.crew.splice(boat.crew.indexOf(x), 1)), 'ghost remove', { 'aria-label': 'Bỏ ' + p.name }) : h('span.remove'));

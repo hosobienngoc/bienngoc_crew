@@ -218,7 +218,8 @@ figure.roster-photo{margin:0 0 12px;position:sticky;top:52px;display:flex;flex-d
 }
 @media (max-width:700px){
   body{font-size:16px}
-  main{padding:10px 10px 84px}
+  main{padding:10px 10px calc(84px + env(safe-area-inset-bottom))}
+  #toasts{bottom:calc(76px + env(safe-area-inset-bottom))}
   input,select,textarea{font-size:16px;min-height:44px}
   button{min-height:44px}
   nav.tabs{position:fixed;top:auto;bottom:0;left:0;right:0;border-top:1px solid var(--line);border-bottom:0;padding-bottom:env(safe-area-inset-bottom)}
@@ -232,7 +233,8 @@ figure.roster-photo{margin:0 0 12px;position:sticky;top:52px;display:flex;flex-d
   .leave-layout{grid-template-columns:minmax(0,1fr)}
   .grid2.dates{grid-template-columns:minmax(0,1fr)}
   .picklist{max-height:min(46vh,360px);-webkit-overflow-scrolling:touch}
-  .sticky{bottom:62px}
+  /* Thanh nút nằm trên thanh menu, kể cả phần đệm đáy của iPhone. */
+  .sticky{bottom:calc(60px + env(safe-area-inset-bottom))}
   .tiles{grid-template-columns:repeat(2,minmax(0,1fr))}.tile b{font-size:24px}
   .calendar.big .day{min-height:48px;padding:2px}.calendar.big .info{display:none}
   .toolbar select#attPerson{flex:1 1 200px;max-width:none}
@@ -286,3 +288,21 @@ b.code{display:inline-flex;align-items:center;justify-content:center;flex:none;m
   input::-webkit-date-and-time-value{text-align:left;margin:0;min-height:1.4em}
   .toolbar input[type=date],.toolbar input[type=month]{min-width:10.5em}
 }
+/* Danh bạ trên điện thoại: mỗi người gọn trong 2 đến 3 dòng. */
+@media (max-width:760px){
+  .slot,.compare .slot{grid-template-columns:146px minmax(0,1fr) 40px;grid-template-areas:"person person remove" "role cert cert" "expiry expiry expiry";gap:6px;padding:10px 0}
+  .slot.empty,.compare .slot.empty{grid-template-areas:"role person person"}
+  .slot select{min-width:0;width:100%;padding-left:8px;padding-right:2px}
+  .slot>.expiry{align-self:center;line-height:1.25;font-size:12px}
+  .slot>button.remove{padding:0;min-width:0}
+  .slot.ro,.compare .slot.ro{padding:8px 0;grid-template-columns:92px auto minmax(0,1fr);grid-template-areas:"role person person" "role cert expiry";gap:1px 10px;align-items:baseline}
+  .slot.ro>.role{align-self:start;padding-top:2px;font-size:13px;font-weight:600;color:var(--muted)}
+  .slot.ro>.person{font-size:16px;font-weight:700}
+  .slot.ro>.cert-pick{font-size:13px;color:var(--muted)}
+  .slot.ro>.expiry{align-self:baseline}
+  .slot.ro.empty>.person{font-size:14px;font-weight:400}
+  .slot.ro>.remove{display:none}
+  .crew-summary .stats{gap:4px 16px}.crew-summary .stats b{font-size:17px}
+}
+@media (max-width:359px){nav.tabs button{white-space:nowrap;font-size:10px;padding-left:0;padding-right:0}}
+@media (max-width:359px){.slot:not(.ro),.compare .slot:not(.ro){grid-template-columns:128px minmax(0,1fr) 40px}}
