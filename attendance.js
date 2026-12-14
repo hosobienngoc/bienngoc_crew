@@ -72,6 +72,11 @@
     const drafts = data.trips.filter((t) => t.id.startsWith(filter.month) && !t.locked && t.id <= today).map((t) => Number(t.id.slice(8))).sort((a, b) => a - b);
     if (drafts.length) root.append(h('p.note.warn', null, `Ngày ${drafts.join(', ')} chưa chốt nên chưa được tính công.`));
 
+    const noDate = staff ? [] : data.crew.filter((p) => p.employmentStatus === 'left' && !C.toISO(p.terminationDate) && (!filter.boat || p.boatId === filter.boat));
+    if (noDate.length) {
+      root.append(h('p.note.warn', { id: 'attNoEnd' }, `${noDate.length} hồ sơ "Đã nghỉ việc" chưa ghi ngày nghỉ việc nên không hiện công ngày nào: ${noDate.map((p) => p.name).join(', ')}. Nếu cần giữ công đã làm, vào Hồ sơ ghi ngày nghỉ việc.`));
+    }
+
     const rows = people.map((p) => {
       const codes = keys.map((k) => C.attendanceCode(index, k, p));
       const tally = {};
@@ -94,9 +99,10 @@
     rows.forEach((r, i) => keys.forEach((k, j) => allKeys.push([`${k}|${r.p.id}`, i, j])));
     const click = (i, j, e) => {
       const id = `${keys[j]}|${rows[i].p.id}`;
+      if (!C.employedOn(rows[i].p, keys[j])) return;
       if (e.shiftKey && anchor) {
         const [a, b] = anchor;
-        for (let x = Math.min(a, i); x <= Math.max(a, i); x++) for (let y = Math.min(b, j); y <= Math.max(b, j); y++) selected.add(`${keys[y]}|${rows[x].p.id}`);
+        for (let x = Math.min(a, i); x <= Math.max(a, i); x++) for (let y = Math.min(b, j); y <= Math.max(b, j); y++) if (C.employedOn(rows[x].p, keys[y])) selected.add(`${keys[y]}|${rows[x].p.id}`);
       } else if (e.ctrlKey || e.metaKey) {
         if (selected.has(id)) selected.delete(id);
         else selected.add(id);
@@ -121,12 +127,13 @@
         keys.map((k, j) => {
           const assigned = index.assigned[k]?.[r.p.id];
           const moved = assigned && assigned !== r.p.boatId && r.codes[j] === 'NĐ';
-          const adj = index.adjust[k + '|' + r.p.id];
+          const on = C.employedOn(r.p, k);
+          const adj = on ? index.adjust[k + '|' + r.p.id] : null;
           return h('td', {
-            class: tone(r.codes[j]) + (adj ? ' adj' : '') + (moved ? ' moved' : ''),
-            'data-cell': edit ? `${k}|${r.p.id}` : null,
+            class: tone(r.codes[j]) + (adj ? ' adj' : '') + (moved ? ' moved' : '') + (on ? '' : ' gone'),
+            'data-cell': edit && on ? `${k}|${r.p.id}` : null,
             title: [moved ? 'Điều động sang ' + boatName(assigned) : '', adj ? 'Sửa tay' + (adj.reason ? ': ' + adj.reason : '') : ''].filter(Boolean).join(' · ') || null,
-            onclick: edit ? (e) => click(i, j, e) : null,
+            onclick: edit && on ? (e) => click(i, j, e) : null,
           }, r.codes[j]);
         }),
         used.map((c) => h('td.total', { class: c === 'P' && (r.tally.P || 0) > limit ? 'over' : '' }, r.tally[c] || ''))))));
@@ -204,7 +211,7 @@
     return h('div.calendar.colored', null,
       WEEK.map((d) => h('b', null, d)),
       Array.from({ length: leadOf(keys) }, () => h('span')),
-      keys.map((k, j) => h('button.day', { type: 'button', class: [kind(r.codes[j]), k === today ? 'today' : ''].filter(Boolean).join(' '), disabled: !edit, 'aria-label': `${C.viDate(k)}: ${SHORT[r.codes[j]] || 'chưa có công'}`, onclick: () => editOne(r.p, k, index) },
+      keys.map((k, j) => h('button.day', { type: 'button', class: [kind(r.codes[j]), k === today ? 'today' : ''].filter(Boolean).join(' '), disabled: !edit || !C.employedOn(r.p, k), 'aria-label': `${C.viDate(k)}: ${SHORT[r.codes[j]] || 'chưa có công'}`, onclick: () => editOne(r.p, k, index) },
         h('small', null, Number(k.slice(8))), h('strong', null, r.codes[j] || ''))));
   }
 
@@ -257,15 +264,16 @@
         Array.from({ length: lead }, () => h('span')),
         keys.map((k, j) => {
           const code = r.codes[j];
+          const on = C.employedOn(p, k);
           const boat = index.assigned[k]?.[p.id];
-          const adj = index.adjust[k + '|' + p.id];
-          const leave = (index.leaves[p.id] || []).find((l) => C.covers(l, k));
+          const adj = on ? index.adjust[k + '|' + p.id] : null;
+          const leave = on ? (index.leaves[p.id] || []).find((l) => C.covers(l, k)) : null;
           const info = [
             code === 'NĐ' && boat ? (boat === p.boatId ? boatName(boat) : 'Điều động: ' + boatName(boat)) : names[code] || '',
             adj ? 'Sửa tay' + (adj.reason ? ': ' + adj.reason : '') : '',
             !adj && leave ? leave.note || '' : '',
           ].filter(Boolean).join(' · ');
-          return h('button.day', { type: 'button', class: tone(code) + (adj ? ' adj' : ''), disabled: !edit, title: info || null, 'data-day': k, onclick: () => editOne(p, k, index) },
+          return h('button.day', { type: 'button', class: tone(code) + (adj ? ' adj' : ''), disabled: !edit || !on, title: info || null, 'data-day': k, onclick: () => editOne(p, k, index) },
             h('small', null, Number(k.slice(8))), h('strong', null, code || '·'), h('span.info', null, info));
         }))));
     if (isPhone()) {

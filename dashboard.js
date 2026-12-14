@@ -145,7 +145,7 @@
     const sum = (key) => perBoat.reduce((n, x) => n + x[key], 0);
     const index = C.attendanceIndex(data);
     const limit = data.settings.find((s) => s.id === 'quota:' + month)?.value ?? C.P_LIMIT_DEFAULT;
-    const over = data.crew.filter((p) => days.filter((k) => C.attendanceCode(index, k, p) === 'P').length > limit);
+    const over = data.crew.filter((p) => C.isWorking(p) && days.filter((k) => C.attendanceCode(index, k, p) === 'P').length > limit);
 
     root.append(h('h3.section', null, `Tháng ${Number(month.slice(5))}/${month.slice(0, 4)}`, h('small', null, 'Tính trên các ngày đã chốt')));
     root.append(h('div.tiles', null,

@@ -119,6 +119,7 @@ table.att th.name{position:sticky;left:0;background:#fff;text-align:left;min-wid
 table.att thead th.name{background:#f5ecec;z-index:3}
 table.att th.sun{color:var(--bad)}
 table.att td[data-cell]{cursor:pointer}
+table.att td.gone{background:#eef0f2}
 table.att td.total,table.att th.total{background:#f6f2f2;font-weight:700}
 td.over{color:var(--bad)!important;background:var(--badbg)!important}
 .nd{background:var(--okbg);color:var(--ok)}.x{background:#e9edf1;color:#475260}.p{background:#e8effd;color:#24448f}.leave{background:var(--warnbg);color:var(--warn)}

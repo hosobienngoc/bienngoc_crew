@@ -51,7 +51,7 @@
     for (const b of running) for (const m of trip.boats[b.id].crew) if (crewById[m.id]) assigned.set(m.id, b);
     const onLeave = data.leaves.filter((l) => l.status === 'approved' && C.covers(l, date) && crewById[l.personId]);
     const away = new Set(onLeave.map((l) => l.personId));
-    const idle = data.crew.filter((p) => C.isWorking(p) && !assigned.has(p.id) && !away.has(p.id) && trip.selected.includes(p.boatId)).sort(C.byName);
+    const idle = data.crew.filter((p) => C.employedOn(p, date) && !assigned.has(p.id) && !away.has(p.id) && trip.selected.includes(p.boatId)).sort(C.byName);
     const ctx = { trip, data, crewById, editable, save, running, assigned, onLeave, away, idle };
 
     const go = (d) => {
@@ -203,7 +203,7 @@
   const opt = (ctx, b, p, label) => h('option', { value: p.id }, label || personLabel(ctx, b, p));
   const group = (label, people, make) => (people.length ? h('optgroup', { label }, people.map(make)) : null);
   const freeGroups = (ctx, b) => {
-    const free = ctx.data.crew.filter((p) => C.isWorking(p) && !ctx.assigned.has(p.id) && !ctx.away.has(p.id)).sort(C.byName);
+    const free = ctx.data.crew.filter((p) => C.employedOn(p, ctx.trip.id) && !ctx.assigned.has(p.id) && !ctx.away.has(p.id)).sort(C.byName);
     return [
       group('Của tàu này', free.filter((p) => p.boatId === b.id), (p) => opt(ctx, b, p)),
       group('Tàu khác / điều động', free.filter((p) => p.boatId !== b.id), (p) => opt(ctx, b, p)),

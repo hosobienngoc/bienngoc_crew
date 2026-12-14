@@ -214,6 +214,15 @@
     return leaves.find((l) => l.personId === personId && l.status === (status || 'approved') && covers(l, date)) || null;
   }
   const isWorking = (p) => (p.employmentStatus || 'working') === 'working';
+  /*
+   * Có được tính công ngày này không: đang làm việc, hoặc đã nghỉ việc nhưng ngày đó còn trước ngày nghỉ việc.
+   * Tạm nghỉ, hoặc nghỉ việc mà hồ sơ chưa ghi ngày: không tính ngày nào.
+   */
+  function employedOn(p, date) {
+    if (isWorking(p)) return true;
+    const end = p.employmentStatus === 'left' ? toISO(p.terminationDate) : '';
+    return !!end && date < end;
+  }
   const byName = (a, b) => String(a.name).localeCompare(String(b.name), 'vi');
   const byOrder = (a, b) => (Number(a.order) || 999) - (Number(b.order) || 999) || byName(a, b);
 
@@ -223,7 +232,7 @@
     for (const b of data.boats) {
       const taken = {};
       const crew = [];
-      for (const p of data.crew.filter((p) => p.boatId === b.id && isWorking(p)).sort(byOrder)) {
+      for (const p of data.crew.filter((p) => p.boatId === b.id && employedOn(p, date)).sort(byOrder)) {
         if (leaveOn(data.leaves, p.id, date)) continue;
         const role = primaryRole(p) || 'Phục vụ';
         if (role === 'Thuyền trưởng' || role === 'Máy trưởng') {
@@ -279,6 +288,8 @@
           errors.push(`${b.name}: có thuyền viên không còn trong danh bạ`);
           continue;
         }
+        if (p.employmentStatus === 'left' && !employedOn(p, trip.id)) errors.push(`${p.name} đã nghỉ việc nhưng có tên trên ${b.name}`);
+        else if (p.employmentStatus === 'paused') warnings.push(`${p.name} đang tạm nghỉ nên không được tính công`);
         if (seen[m.id]) errors.push(`${p.name} đang ở cả ${seen[m.id]} và ${b.name}`);
         seen[m.id] = b.name;
         if (leaveOn(data.leaves, m.id, trip.id)) errors.push(`${p.name} đang nghỉ nhưng có tên trên ${b.name}`);
@@ -310,6 +321,7 @@
   }
   /* Thứ tự ưu tiên: sửa tay > nghỉ đã duyệt > danh sách ngày ĐÃ CHỐT (NĐ / X / P). */
   function attendanceCode(index, date, p) {
+    if (!employedOn(p, date)) return '';
     const adj = index.adjust[date + '|' + p.id];
     if (adj) return adj.code;
     const leave = (index.leaves[p.id] || []).find((l) => covers(l, date));
@@ -477,7 +489,7 @@
   const api = { PLAN_STATUS, PLAN_MAX_DEFAULT, planMax, isCook, planPeople, planCheck, tickets, tripTotal, matchRoster, roleFromText,
     ROLE_NAMES, REPORT_ROLES, DEPARTMENTS, LEAVE_TYPES, ATT_CODES, LEAVE_ATT_CODES, STATUS, EMPLOYMENT, TRIP_DEFAULTS, P_LIMIT_DEFAULT,
     clone, pad, todayISO, addDays, monthDays, viDate, weekday, toISO, daysUntil, normRole, splitRoles, qualifications, primaryRole,
-    certFor, memberCert, covers, leaveOn, isWorking, byName, byOrder, newTrip, sortMembers, indexBy, tripIssues,
+    certFor, memberCert, covers, leaveOn, isWorking, employedOn, byName, byOrder, newTrip, sortMembers, indexBy, tripIssues,
     attendanceIndex, attendanceCode, sortPeople, applyOp, opTarget,
   };
   root.Core = api;

@@ -104,7 +104,7 @@
           field('Trạng thái', sel(p, 'employmentStatus', Object.entries(C.EMPLOYMENT), 'Trạng thái')),
           field('Vị trí theo hợp đồng', sel(p, 'department', [['', '—'], ...C.DEPARTMENTS.map((r) => [r, r])], 'Vị trí theo hợp đồng')),
           field('Ngày bắt đầu làm', bind(p, 'hireDate', { type: 'date' })),
-          field('Ngày nghỉ việc', bind(p, 'terminationDate', { type: 'date' })),
+          field('Ngày nghỉ việc', bind(p, 'terminationDate', { type: 'date' }), 'Từ ngày này không còn tính công'),
           field('Loại hợp đồng', sel(p, 'contractType', [['', 'Chưa xác định'], ['fixed', 'Có thời hạn'], ['indefinite', 'Không xác định thời hạn'], ['probation', 'Thử việc'], ['seasonal', 'Thời vụ']], 'Loại hợp đồng')),
           field('Số hợp đồng', bind(p, 'contractNumber')),
           field('Ngày ký', bind(p, 'contractSigned', { type: 'date' })),
@@ -196,6 +196,17 @@
       if (p.contractStart && p.contractEnd && p.contractEnd < p.contractStart) {
         toast('Ngày hết hạn hợp đồng không được trước ngày bắt đầu.', 'bad');
         return false;
+      }
+      if (p.employmentStatus === 'left') {
+        const prev = S.view.crew.find((x) => x.id === p.id);
+        const was = prev && prev.employmentStatus === 'left';
+        const end = C.toISO(p.terminationDate);
+        if (!was && !end) {
+          toast('Hãy ghi "Ngày nghỉ việc" (mục Việc làm và hợp đồng) để giữ đúng công đã làm.', 'bad');
+          return false;
+        }
+        if (end && (!was || C.toISO(prev.terminationDate) !== end)
+          && !(await confirmBox('Xác nhận nghỉ việc', `${p.name} nghỉ việc từ ngày ${C.viDate(end)}. Công, lịch nghỉ và tên trong danh sách chạy tàu từ ngày này trở đi sẽ bị xoá; công trước ngày đó được giữ.`, 'Xác nhận'))) return false;
       }
       if (andClose && p.doc) {
         const same = data.crew.filter((x) => x.id !== p.id && x.doc === p.doc);
