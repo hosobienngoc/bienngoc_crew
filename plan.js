@@ -230,6 +230,7 @@
         }), 'ngày/người') : h('span'),
         button('Xuất Excel', async () => download(await Excel.plan(S.view, month), `LichNghiDuKien_${month}.xlsx`), '', { id: 'planExcel' })) : null));
 
+    root.append(UI.kindNote('plan', 'Kế hoạch đầu tháng. Không tính công; khi nghỉ thật vẫn phải Báo nghỉ.'));
     if (S.from && month + '-01' < S.from) root.append(h('p.note.warn', null, 'Tháng này chưa được tải. Kết nối mạng rồi chọn lại.'));
     if (S.lastSync && !S.base.plans) root.append(h('p.note.bad', { id: 'planOld' }, 'Máy chủ Apps Script chưa được cập nhật lên bản 1.6 nên chưa lưu được lịch này. Quản trị cần cập nhật máy chủ.'));
     if (office()) {

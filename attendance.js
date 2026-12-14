@@ -66,7 +66,7 @@
           toast('Không xuất được: ' + e.message, 'bad');
         }
       }, 'primary', { id: 'attExport' }));
-    root.append(toolbar);
+    root.append(toolbar, UI.kindNote('real', 'Bảng công: ngày đã chốt, báo nghỉ đã duyệt và công sửa tay. Không lấy từ lịch nghỉ dự kiến.'));
 
     if (S.from && filter.month + '-01' < S.from) root.append(h('p.note.warn', null, 'Tháng này chưa được tải đủ. Kết nối mạng rồi chọn lại.'));
     const drafts = data.trips.filter((t) => t.id.startsWith(filter.month) && !t.locked && t.id <= today).map((t) => Number(t.id.slice(8))).sort((a, b) => a - b);

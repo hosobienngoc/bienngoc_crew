@@ -363,3 +363,24 @@ table.plan tfoot td,table.plan tfoot th{font-weight:700;background:#fbf7f7}
   .plan-person{margin-bottom:6px}
 }
 @media (max-width:480px){nav.tabs button{font-size:10px;padding-left:0;padding-right:0}}
+
+/* ---------- Phân biệt thực tế (đỏ, nét liền) và dự kiến (xanh, nét đứt) ---------- */
+.kind{display:flex;gap:8px;align-items:baseline;margin:0 0 10px;font-size:13px;color:var(--muted)}
+.kind b{flex:none;font-size:11px;letter-spacing:.5px;border-radius:6px;padding:1px 8px;background:var(--brand);color:#fff}
+.kind.plan b{background:#fff;color:#1d5a96;border:1px dashed #1d5a96}
+.card.card-real{border-top:4px solid var(--brand)}
+.card.card-plan{border:2px dashed #6f9bc6;background:#f7fafd}
+.card-plan .card-head h2{color:#1d5a96}
+.plan-sum-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px}
+.plan-sum{background:#fff;border:1px solid #cfdfee;border-radius:10px;padding:8px 10px;min-width:0}
+.plan-sum-head{display:flex;gap:8px;align-items:center}.plan-sum-head strong{flex:1;min-width:0}
+.plan-sum-head .badge{margin:0;white-space:nowrap}
+.plan-sum ul{list-style:none;margin:6px 0 0;padding:0}
+.plan-sum li{display:flex;gap:8px;justify-content:space-between;align-items:flex-start;padding:5px 0;border-top:1px solid #edf2f7}
+.plan-sum .who{min-width:0}.plan-sum .who small{display:block;color:var(--muted)}
+.plan-sum .days{display:flex;flex-wrap:wrap;gap:4px;justify-content:flex-end;max-width:58%}
+.plan-sum p{margin:6px 0 2px}
+.pday{display:inline-block;min-width:28px;text-align:center;border:1px solid #1d5a96;border-radius:6px;padding:0 6px;font-size:13px;font-weight:600;color:#1d5a96;background:#fff}
+.pday.soon{background:#1d5a96;color:#fff}
+.pday.past{border-color:#c3ced9;color:#7b8794}
+.plan-key{margin:10px 0 0;font-size:12px}

@@ -87,7 +87,7 @@
       tile('guests', day ? fmt(day.guests) : '—', 'Khách đăng ký', day ? 'Tổng dự kiến ' + fmt(day.total) : '', '', openDay(today)),
       tile('rosters', `${photos.length}/${data.boats.length}`, 'Ảnh danh bạ đã gửi', waiting.length ? `${waiting.length} ảnh chờ duyệt` : '', waiting.length ? 'warn' : '', openDay(today, photos[0]?.b.id)),
       tile('crew', day ? day.crew.size : '—', 'Thuyền viên đi tàu', `trên ${working.length} người đang làm việc`, '', openDay(today)),
-      tile('leave', onLeave.length, 'Đang nghỉ', '', '', () => App.go('leave')),
+      tile('leave', onLeave.length, 'Đang nghỉ', 'theo báo nghỉ đã duyệt', '', () => App.go('leave')),
       tile('pending', pending.length, 'Đơn nghỉ chờ duyệt', '', pending.length ? 'warn' : '', () => App.go('leave')),
       tile('alerts', alerted.length, 'Sắp/đã hết hạn', 'bằng cấp, hợp đồng', expired.length ? 'bad' : alerted.length ? 'warn' : '', showAlerts)));
 
@@ -125,13 +125,18 @@
             x.b.name, x.on ? badge('Chạy', 'ok') : badge('Đỗ', ''), x.on ? fmt(x.guests) : '—', x.on ? x.crew.length : '—', x.on ? fmt(x.total) : '—']), { id: 'boatsToday' })
         : h('p.muted', null, 'Chưa lập danh sách hôm nay.')));
 
-    /* Nghỉ hôm nay và 7 ngày tới */
+    /* Báo nghỉ thực tế, 7 ngày tới */
     const until = C.addDays(today, 7);
     const soon = data.leaves.filter((l) => l.status === 'approved' && l.to >= today && l.from <= until && crewById[l.personId]).sort((a, b) => a.from.localeCompare(b.from));
-    cols.append(card('Lịch nghỉ 7 ngày tới', `${soon.length} lượt`,
+    const real = card('Báo nghỉ 7 ngày tới', `${soon.length} lượt`,
+      UI.kindNote('real', 'Tàu báo nghỉ, đã được duyệt. Có tính vào bảng công.'),
       soon.length
         ? table(['Thuyền viên', 'Tàu', 'Loại nghỉ', 'Thời gian'], soon.map((l) => [crewById[l.personId].name, boatName(data, crewById[l.personId].boatId), `${leaveName(l.type)} (${l.type})`, span(l)]))
-        : h('p.muted', null, 'Không có ai đăng ký nghỉ.')));
+        : h('p.muted', null, 'Không có ai báo nghỉ.'));
+    real.classList.add('card-real');
+    real.id = 'homeReal';
+    cols.append(real);
+    root.append(planCard(data, today, data.boats));
 
     /* Tháng này: chỉ tính ngày đã chốt */
     const days = C.monthDays(month);
@@ -174,6 +179,42 @@
       table(['Tàu', 'Số người'], boats.map(([id, name]) => [name, working.filter((p) => (data.boats.some((b) => b.id === p.boatId) ? p.boatId : '') === id).length]))));
 
     if (S.user.role === 'admin') root.append(accounts());
+  }
+
+  /* [1,2,3,7] -> [[1,3],[7,7]] */
+  const ranges = (list) => list.reduce((out, d) => {
+    const last = out[out.length - 1];
+    if (last && d === last[1] + 1) last[1] = d;
+    else out.push([d, d]);
+    return out;
+  }, []);
+
+  /* Lịch nghỉ dự kiến tháng này của các tàu: chỉ là kế hoạch, tách khỏi báo nghỉ. */
+  function planCard(data, today, boats) {
+    const month = today.slice(0, 7);
+    const now = Number(today.slice(8));
+    const blocks = boats.map((b) => {
+      const plan = (data.plans || []).find((x) => x.id === b.id + '_' + month);
+      const days = plan?.days || {};
+      const people = C.planPeople(data, b.id, plan).filter((p) => (days[p.id] || []).length);
+      const status = plan?.status || 'draft';
+      const none = !plan || (status === 'draft' && !people.length);
+      return h('div.plan-sum', { 'data-boat': b.id },
+        h('div.plan-sum-head', null,
+          h('strong', null, b.name),
+          badge(none ? 'Chưa đăng ký' : C.PLAN_STATUS[status], none ? '' : { submitted: 'warn', approved: 'ok', returned: 'bad' }[status] || ''),
+          button('Mở', () => Plan.open(b.id, month), 'ghost', { 'aria-label': 'Mở lịch dự kiến ' + b.name })),
+        people.length
+          ? h('ul', null, people.map((p) => h('li', null,
+              h('span.who', null, p.name, h('small', null, C.primaryRole(p))),
+              h('span.days', null, ranges(days[p.id]).map(([a, z]) => h('span.pday', { class: z < now ? 'past' : a <= now + 7 ? 'soon' : '' }, a === z ? String(a) : `${a}–${z}`))))))
+          : h('p.muted', null, none ? 'Tàu chưa gửi lịch.' : 'Không ai đăng ký nghỉ.'));
+    });
+    return h('section.card.card-plan', { id: 'homePlanTable' },
+      h('div.card-head', null, h('h2', null, `Lịch nghỉ dự kiến tháng ${Number(month.slice(5))}`), ),
+      UI.kindNote('plan', 'Tàu đăng ký đầu tháng để sắp xếp người. Không tính công, không thay cho báo nghỉ.'),
+      h('div.plan-sum-grid', null, blocks),
+      h('p.muted.plan-key', null, h('span.pday.soon', null, '5'), ' trong 7 ngày tới ', h('span.pday', null, '20'), ' sau đó ', h('span.pday.past', null, '1'), ' đã qua'));
   }
 
   const boatName = (data, id) => data.boats.find((b) => b.id === id)?.name || 'Chưa phân tàu';
@@ -248,7 +289,7 @@
       tile('today', !trip ? '—' : trip.selected.includes(S.user.boatId) ? 'Chạy' : 'Đỗ', 'Tàu hôm nay', trip ? '' : 'Chưa chốt danh sách', '', () => App.go('attendance')),
       tile('crew', crew.length, 'Thuyền viên', '', '', () => App.go('attendance')),
       tile('leave', onLeave.length, 'Đang nghỉ', onLeave.map((l) => crewById[l.personId].name).join(', '), '', () => App.go('leave')),
-      tile('soon', soon.length, 'Nghỉ 7 ngày tới', '', '', () => App.go('leave')),
+      tile('soon', soon.length, 'Báo nghỉ 7 ngày tới', '', '', () => App.go('leave')),
       tile('pending', pending.length, 'Đơn chờ duyệt', '', pending.length ? 'warn' : '', () => App.go('leave'))));
     const planned = (data.plans || []).find((x) => x.id === S.user.boatId + '_' + month);
     if (boat && (!planned || planned.status === 'draft' || planned.status === 'returned')) {
@@ -259,14 +300,19 @@
     root.append(button('+ Đăng ký nghỉ', () => App.go('leave'), 'primary big', { id: 'homeLeave' }));
 
     const recent = leaves.filter((l) => l.status === 'pending' || l.to >= C.addDays(today, -14)).sort((a, b) => b.from.localeCompare(a.from));
-    root.append(card('Đơn nghỉ của tàu', 'gần đây và sắp tới',
+    const mine = card('Báo nghỉ của tàu', 'gần đây và sắp tới',
+      UI.kindNote('real', 'Ngày nghỉ thật. Được duyệt thì tính vào bảng công.'),
       recent.length
         ? h('ul.rows', null, recent.map((l) => h('li', null,
             h('div.grow', null, h('strong', null, crewById[l.personId].name), h('small', null, `${leaveName(l.type)} (${l.type}) · ${span(l)}`), l.status === 'rejected' && l.reason ? h('small', null, 'Lý do: ' + l.reason) : null),
             badge(C.STATUS[l.status], l.status === 'approved' ? 'ok' : l.status === 'rejected' ? 'bad' : 'warn'))))
-        : h('p.muted', null, 'Chưa có đơn nghỉ.')));
+        : h('p.muted', null, 'Chưa có đơn nghỉ.'));
+    mine.classList.add('card-real');
+    root.append(mine);
+    if (boat) root.append(planCard(data, today, [boat]));
 
-    root.append(card(`Công tháng ${Number(month.slice(5))}`, 'tính đến nay',
+    root.append(card(`Công tháng ${Number(month.slice(5))}`, 'gồm cả nghỉ đã duyệt',
+      UI.kindNote('real', 'Bảng công theo thực tế.'),
       table(['Thuyền viên', 'NĐ', 'X', 'P', 'Khác'], crew.map((p) => {
         const codes = days.map((k) => C.attendanceCode(index, k, p)).filter(Boolean);
         const n = (c) => codes.filter((x) => x === c).length;

@@ -26,6 +26,8 @@
     h('select', Object.assign({}, attrs, { value: value ?? '' }), options.map((o) => h('option', { value: o[0] }, o[1])));
   const field = (label, control, hint) => h('label.field', null, h('span', null, label), control, hint ? h('small', null, hint) : null);
   const button = (label, onclick, cls, attrs) => h('button', Object.assign({ type: 'button', class: cls || '', onclick }, attrs), label);
+  /* Dải phân biệt: "real" = thực tế (tính công), "plan" = kế hoạch dự kiến (không tính công). */
+  const kindNote = (kind, text) => h('p.kind', { class: kind }, h('b', null, kind === 'plan' ? 'DỰ KIẾN' : 'THỰC TẾ'), h('span', null, text));
   const badge = (text, tone) => h('span.badge', { class: tone || '' }, text);
 
   function toast(message, tone) {
@@ -95,6 +97,6 @@
     return { mimeType: 'image/jpeg', base64: url.slice(url.indexOf(',') + 1) };
   }
 
-  self.UI = { readImage, h, select, field, button, badge, toast, modal, confirmBox, download };
+  self.UI = { readImage, h, select, field, button, badge, kindNote, toast, modal, confirmBox, download };
   self.Views = {};
 })();

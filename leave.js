@@ -11,6 +11,7 @@
   const reset = () => Object.assign(form, { personId: '', from: '', to: '', note: '', search: '', editing: '', type: 'PN' });
 
   Views.leave = function (root) {
+    root.append(UI.kindNote('real', 'Báo nghỉ là ngày nghỉ thật. Được duyệt thì tính vào bảng công.'));
     const data = S.view;
     const role = S.user.role;
     const today = C.todayISO();
