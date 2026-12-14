@@ -45,7 +45,7 @@
   const gapText = (g) => `Ngày ${g.days.join(', ')}: không có ${g.label} (${g.people.join(', ')} cùng nghỉ)`;
   function missingText(g) {
     return g.id === 'cook'
-      ? 'Chưa có hồ sơ nào của tàu được ghi là bếp nên chưa kiểm tra được. Vào Hồ sơ thuyền viên, chọn "Vị trí theo hợp đồng" là Bếp trưởng hoặc Bếp phó.'
+      ? 'Chưa kiểm tra được bếp: vào Hồ sơ, chọn "Vị trí theo hợp đồng" là Bếp trưởng hoặc Bếp phó.'
       : `Tàu chưa có hồ sơ ${g.label}.`;
   }
 
@@ -111,12 +111,13 @@
     return h('div.plan-cards', null, C.planPeople(S.view, b, plan).map((p) => {
       const mine = plan?.days?.[p.id] || [];
       const open = openPerson === p.id;
-      return h('section.card.plan-person', { 'data-person': p.id },
+      return h('section.card.plan-person', { 'data-person': p.id, class: open ? 'open' : '' },
         h('button.plan-head', { type: 'button', 'data-k': 'planopen.' + p.id, 'aria-expanded': open ? 'true' : 'false', onclick: () => { openPerson = open ? '' : p.id; App.render(); } },
-          h('span.grow', null, h('strong', null, p.name), h('small', null, C.primaryRole(p)),
-            h('small.picked', null, mine.length ? 'Nghỉ ngày: ' + mine.join(', ') : tick ? 'Bấm để chọn ngày nghỉ' : 'Không đăng ký nghỉ')),
-          h('b', { class: mine.length > check.max ? 'over' : '' }, `${mine.length}/${check.max}`),
-          h('span', { 'aria-hidden': 'true' }, open ? '▲' : '▼')),
+          h('span.grow', null, h('strong', null, p.name),
+            h('small', null, C.primaryRole(p)),
+            mine.length ? h('small.picked', null, 'Nghỉ ngày ' + mine.join(', ')) : null),
+          h('b', { class: mine.length > check.max ? 'over' : mine.length ? 'has' : '' }, `${mine.length}/${check.max}`),
+          h('span.chev', { 'aria-hidden': 'true' }, open ? '▲' : '▼')),
         open ? h('div.plan-month', null,
           ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'].map((x) => h('span.wd', null, x)),
           Array.from({ length: lead }, () => h('span')),
@@ -141,14 +142,15 @@
       }, 'primary', { id: 'planSubmit', disabled: status === 'submitted' }));
     }
     if (!App.canEdit()) return null;
-    return h('div.actions.sticky', null,
-      status === 'approved'
-        ? button('Mở lại để tàu sửa', () => askReturn(b, m, check, true), '', { id: 'planReturn' })
-        : [button('Trả lại cho tàu', () => askReturn(b, m, check, false), '', { id: 'planReturn' }),
-          button('Duyệt', async () => {
-            if ((check.gaps.length || check.over.length) && !(await confirmBox('Duyệt lịch nghỉ dự kiến', 'Bảng này còn cảnh báo. Vẫn duyệt?', 'Vẫn duyệt'))) return;
-            await decide(b, m, 'approved', '');
-          }, 'primary', { id: 'planApprove' })]);
+    const filled = Object.keys(plan?.days || {}).length > 0;
+    if (status === 'approved') return h('div.actions', null, button('Mở lại để tàu sửa', () => askReturn(b, m, check, true), '', { id: 'planReturn' }));
+    if (status !== 'submitted' && !filled) return null;
+    return h('div.actions', null,
+      status === 'submitted' ? button('Trả lại cho tàu', () => askReturn(b, m, check, false), '', { id: 'planReturn' }) : null,
+      button('Duyệt', async () => {
+        if ((check.gaps.length || check.over.length) && !(await confirmBox('Duyệt lịch nghỉ dự kiến', 'Bảng này còn cảnh báo. Vẫn duyệt?', 'Vẫn duyệt'))) return;
+        await decide(b, m, 'approved', '');
+      }, 'primary', { id: 'planApprove' }));
   }
 
   function boatSection(root, b, m) {
@@ -156,18 +158,25 @@
     const check = C.planCheck(S.view, b, m);
     const plan = check.plan;
     const status = plan?.status || 'draft';
-    const info = status === 'submitted' ? (S.user.role === 'staff' ? 'Đã gửi, đang chờ Điều hành. Vẫn sửa được cho đến khi duyệt.' : 'Tàu đã gửi.')
-      : status === 'approved' ? 'Đã duyệt.' + (S.user.role === 'staff' ? ' Cần đổi thì báo Điều hành mở lại.' : '')
-        : status === 'returned' ? 'Đã trả lại để sửa.' : S.user.role === 'staff' ? 'Chọn ngày nghỉ cho từng người rồi bấm Gửi Điều hành.' : 'Tàu chưa gửi.';
+    const staff = S.user.role === 'staff';
+    const info = status === 'submitted' ? (staff ? 'Đã gửi, chờ Điều hành duyệt. Vẫn sửa được.' : 'Tàu đã gửi, chờ duyệt.')
+      : status === 'approved' ? (staff ? 'Đã duyệt. Muốn đổi thì báo Điều hành mở lại.' : 'Đã duyệt.')
+        : status === 'returned' ? (staff ? 'Sửa theo phản hồi rồi gửi lại.' : 'Đã trả lại, chờ tàu sửa.')
+          : staff ? 'Bấm vào tên để chọn ngày, xong bấm Gửi Điều hành.' : 'Tàu chưa gửi.';
     root.append(h('section.card', { id: 'planHead' },
       h('div.card-head', null, h('h2', null, `${boat?.name || ''} · ${monthName(m)}`), statusBadge(plan)),
-      h('p.muted', null, `${info} Tối đa ${check.max} ngày/người trong tháng. Đây là lịch dự kiến, khi nghỉ thật vẫn phải Báo nghỉ.`),
+      h('p.plan-info', null, info),
+      h('small', null, `Tối đa ${check.max} ngày/người. Khi nghỉ thật vẫn phải Báo nghỉ.`),
       plan?.note && status !== 'draft' ? h('p.note.warn.pre', { id: 'planFeedback' }, 'Điều hành phản hồi:\n' + plan.note) : null));
     if (office()) {
       const items = [...check.gaps.map((g) => h('li.bad', null, gapText(g))),
         ...check.over.map((x) => h('li.bad', null, `${x.name}: đăng ký ${x.n} ngày, tối đa ${check.max}`)),
         ...check.missing.map((g) => h('li.muted', null, missingText(g)))];
-      root.append(h('section.card', { id: 'planWarnings' }, h('h3', null, 'Cảnh báo'),
+      const serious = check.gaps.length + check.over.length;
+      // Bảng chưa có gì thì không cần khen "không thiếu vị trí".
+      const filled = Object.keys(plan?.days || {}).length > 0;
+      if (items.length || filled) root.append(h('section.card.plan-warn', { id: 'planWarnings', class: serious ? 'alert' : '' },
+        serious ? h('h3', null, `Cảnh báo (${serious})`) : null,
         items.length ? h('ul.issues-list', null, items) : h('p.note.ok', null, 'Không thiếu vị trí, không ai vượt số ngày.')));
     }
     if (!C.planPeople(S.view, b, plan).length) return root.append(h('p.note', null, S.syncing ? 'Đang tải dữ liệu…' : 'Tàu chưa có thuyền viên.'));
@@ -177,17 +186,21 @@
   }
 
   function overview(m) {
-    return h('section.card', { id: 'planOverview' }, h('table.plain.pick', null,
-      h('thead', null, h('tr', null, ['Tàu', 'Trạng thái', 'Ngày thiếu vị trí', 'Người vượt ngày'].map((x) => h('th', null, x)))),
-      h('tbody', null, S.view.boats.map((b) => {
-        const check = C.planCheck(S.view, b.id, m);
-        const gap = new Set(check.gaps.flatMap((g) => g.days)).size;
-        return h('tr', { class: b.id === boatId ? 'on' : '', 'data-boat': b.id },
-          h('td', null, h('button.link', { type: 'button', onclick: () => { boatId = b.id; openPerson = ''; App.render(); } }, b.name)),
-          h('td', null, statusBadge(check.plan)),
-          h('td', { class: gap ? 'bad' : '' }, gap || '—'),
-          h('td', { class: check.over.length ? 'bad' : '' }, check.over.length || '—'));
-      }))));
+    return h('div.plan-boats', { id: 'planOverview' }, S.view.boats.map((b) => {
+      const check = C.planCheck(S.view, b.id, m);
+      const gap = new Set(check.gaps.flatMap((g) => g.days)).size;
+      const issues = [gap ? `${gap} ngày thiếu vị trí` : '', check.over.length ? `${check.over.length} người vượt ngày` : ''].filter(Boolean).join(' · ');
+      return h('button.plan-boat', {
+        type: 'button', 'data-boat': b.id, class: b.id === boatId ? 'on' : '', 'aria-pressed': b.id === boatId ? 'true' : 'false',
+        onclick: () => {
+          boatId = b.id;
+          openPerson = '';
+          App.render();
+          // Điện thoại: đưa bảng của tàu vừa chọn lên trước mắt.
+          if (matchMedia('(max-width: 700px)').matches) setTimeout(() => document.getElementById('planHead')?.scrollIntoView({ block: 'start', behavior: 'smooth' }), 50);
+        },
+      }, h('strong', null, b.name), statusBadge(check.plan), issues ? h('small.bad', null, issues) : null);
+    }));
   }
 
   Views.plan = function (root) {
@@ -200,20 +213,22 @@
       App.render();
     };
     const max = C.planMax(S.view, month);
-    root.append(h('div.toolbar.plan-bar', null,
+    root.append(h('div.plan-bar', null,
       h('h2', null, 'Lịch nghỉ dự kiến'),
-      button('‹', () => go(shift(month, -1)), '', { 'aria-label': 'Tháng trước' }),
-      h('input', { type: 'month', value: month, 'data-k': 'plan.month', 'aria-label': 'Tháng', onchange: (e) => go(e.target.value) }),
-      button('›', () => go(shift(month, 1)), '', { 'aria-label': 'Tháng sau' }),
-      App.canEdit() ? h('label.inline', null, 'Số ngày nghỉ tối đa/người', h('input.num', {
-        type: 'number', min: 0, max: 31, value: max, 'data-k': 'plan.max',
-        onchange: (e) => {
-          const n = Number(e.target.value);
-          if (e.target.value === '' || !(n >= 0 && n <= 31 && n % 1 === 0)) return toast('Nhập số ngày từ 0 đến 31.', 'bad');
-          Store.change({ type: 'plan.max', month, value: n });
-        },
-      })) : null,
-      office() ? button('Xuất Excel', async () => download(await Excel.plan(S.view, month), `LichNghiDuKien_${month}.xlsx`), '', { id: 'planExcel' }) : null));
+      h('div.plan-nav', null,
+        button('‹', () => go(shift(month, -1)), '', { 'aria-label': 'Tháng trước' }),
+        h('input', { type: 'month', value: month, 'data-k': 'plan.month', 'aria-label': 'Tháng', onchange: (e) => go(e.target.value) }),
+        button('›', () => go(shift(month, 1)), '', { 'aria-label': 'Tháng sau' })),
+      office() ? h('div.plan-tools', null,
+        App.canEdit() ? h('label.inline', null, 'Tối đa', h('input.num', {
+          type: 'number', min: 0, max: 31, value: max, inputmode: 'numeric', 'data-k': 'plan.max', 'aria-label': 'Số ngày nghỉ tối đa mỗi người',
+          onchange: (e) => {
+            const n = Number(e.target.value);
+            if (e.target.value === '' || !(n >= 0 && n <= 31 && n % 1 === 0)) return toast('Nhập số ngày từ 0 đến 31.', 'bad');
+            Store.change({ type: 'plan.max', month, value: n });
+          },
+        }), 'ngày/người') : h('span'),
+        button('Xuất Excel', async () => download(await Excel.plan(S.view, month), `LichNghiDuKien_${month}.xlsx`), '', { id: 'planExcel' })) : null));
 
     if (S.from && month + '-01' < S.from) root.append(h('p.note.warn', null, 'Tháng này chưa được tải. Kết nối mạng rồi chọn lại.'));
     if (S.lastSync && !S.base.plans) root.append(h('p.note.bad', { id: 'planOld' }, 'Máy chủ Apps Script chưa được cập nhật lên bản 1.6 nên chưa lưu được lịch này. Quản trị cần cập nhật máy chủ.'));
