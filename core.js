@@ -40,6 +40,8 @@
     ticketGuests: '', ticketPrice: '630', kayaks: '', kayakPrice: '160', water: '50', change: '',
   };
   const P_LIMIT_DEFAULT = 5;
+  const PLAN_MAX_DEFAULT = 5;
+  const PLAN_STATUS = { draft: 'Chưa gửi', submitted: 'Chờ duyệt', approved: 'Đã duyệt', returned: 'Trả lại' };
 
   /* Tiền vé của một tàu: trẻ em (nằm trong số khách đăng ký) tính 80% giá vé người lớn. */
   const CHILD_PERCENT = 80;
@@ -398,6 +400,20 @@
         if (r) Object.assign(r, { status: op.decision, note: op.note || '', decidedBy: user.username });
         break;
       }
+      case 'plan.save': {
+        data.plans = data.plans || [];
+        const old = data.plans.find((x) => x.id === op.record.id);
+        upsert(data.plans, keepV(data.plans, Object.assign({ status: 'draft', note: '' }, old, clone(op.record))));
+        break;
+      }
+      case 'plan.decide': {
+        const p = (data.plans || []).find((x) => x.id === op.id);
+        if (p) Object.assign(p, { status: op.decision }, op.decision === 'submitted' ? {} : { note: op.note || '', decidedBy: user.username });
+        break;
+      }
+      case 'plan.max':
+        upsert(data.settings, keepV(data.settings, { id: 'planmax:' + op.month, value: Number(op.value) }));
+        break;
       case 'quota.set':
         upsert(data.settings, keepV(data.settings, { id: 'quota:' + op.month, value: Number(op.value) }));
         break;
@@ -417,11 +433,48 @@
       case 'roster.decide': return ['rosters', op.id];
       case 'adjust.set': return ['adjust', op.date + '|' + op.personId];
       case 'quota.set': return ['settings', 'quota:' + op.month];
+      case 'plan.save': return ['plans', op.record.id];
+      case 'plan.decide': return ['plans', op.id];
+      case 'plan.max': return ['settings', 'planmax:' + op.month];
       default: return ['', ''];
     }
   }
 
-  const api = { tickets, tripTotal, matchRoster, roleFromText,
+  /* ---------- Lịch nghỉ dự kiến ---------- */
+  const planMax = (data, month) => data.settings.find((s) => s.id === 'planmax:' + month)?.value ?? PLAN_MAX_DEFAULT;
+  const isCook = (p) => [p.department, ...qualifications(p), p.primaryRole, ...splitRoles(p.concurrentRoles)].some((r) => /^(bếp|cấp dưỡng)/i.test(String(r || '').normalize('NFC')));
+  /* Mỗi ngày tàu cần ít nhất một người của từng nhóm. */
+  const PLAN_GROUPS = [
+    { id: 'deck', label: 'thuyền trưởng hoặc thuyền phó', has: (p) => qualifications(p).some((r) => r === 'Thuyền trưởng' || r === 'Thuyền phó') },
+    { id: 'engine', label: 'máy trưởng hoặc máy phó', has: (p) => qualifications(p).some((r) => r === 'Máy trưởng' || r === 'Máy phó') },
+    { id: 'cook', label: 'bếp', has: isCook },
+  ];
+  /* Người trong bảng của một tàu: đang làm việc tại tàu, cùng người đã đăng ký trước khi chuyển đi. */
+  function planPeople(data, boatId, plan) {
+    const days = (plan && plan.days) || {};
+    // Xếp theo chức danh như danh sách đi tàu.
+    const rank = (p) => { const i = REPORT_ROLES.indexOf(primaryRole(p)); return i < 0 ? 99 : i; };
+    return data.crew.filter((p) => (p.boatId === boatId && isWorking(p)) || days[p.id]).sort((a, b) => rank(a) - rank(b) || byOrder(a, b));
+  }
+  /* Cảnh báo: ngày thiếu vị trí, người vượt số ngày tối đa, nhóm chưa có hồ sơ. */
+  function planCheck(data, boatId, month) {
+    const plan = (data.plans || []).find((x) => x.id === boatId + '_' + month) || null;
+    const days = (plan && plan.days) || {};
+    const members = data.crew.filter((p) => p.boatId === boatId && isWorking(p));
+    const max = planMax(data, month);
+    const gaps = [], missing = [];
+    for (const g of PLAN_GROUPS) {
+      const group = members.filter(g.has);
+      if (!group.length) { missing.push(g); continue; }
+      const off = monthDays(month).map((d) => Number(d.slice(8))).filter((d) => group.every((p) => (days[p.id] || []).includes(d)));
+      if (off.length) gaps.push({ id: g.id, label: g.label, days: off, people: group.map((p) => p.name) });
+    }
+    const over = planPeople(data, boatId, plan).filter((p) => (days[p.id] || []).length > max)
+      .map((p) => ({ id: p.id, name: p.name, n: days[p.id].length }));
+    return { plan, max, gaps, missing, over };
+  }
+
+  const api = { PLAN_STATUS, PLAN_MAX_DEFAULT, planMax, isCook, planPeople, planCheck, tickets, tripTotal, matchRoster, roleFromText,
     ROLE_NAMES, REPORT_ROLES, DEPARTMENTS, LEAVE_TYPES, ATT_CODES, LEAVE_ATT_CODES, STATUS, EMPLOYMENT, TRIP_DEFAULTS, P_LIMIT_DEFAULT,
     clone, pad, todayISO, addDays, monthDays, viDate, weekday, toISO, daysUntil, normRole, splitRoles, qualifications, primaryRole,
     certFor, memberCert, covers, leaveOn, isWorking, byName, byOrder, newTrip, sortMembers, indexBy, tripIssues,

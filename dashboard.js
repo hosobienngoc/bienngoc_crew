@@ -105,6 +105,10 @@
     const drafts = data.trips.filter((t) => t.id.startsWith(month) && t.id < today && !t.locked).map((t) => t.id).sort();
     if (drafts.length) add(`${drafts.length} ngày trong tháng chưa chốt nên chưa được tính công: ${drafts.map(dm).join(', ')}.`, 'Mở ngày đầu', openDay(drafts[0]));
     if (pending.length) add(`${pending.length} đơn xin nghỉ đang chờ duyệt.`, edit ? 'Duyệt' : 'Xem', () => App.go('leave'));
+    for (const p of Plan.waiting()) {
+      const b = data.boats.find((x) => x.id === p.boatId);
+      if (b) add(`Lịch nghỉ dự kiến tháng ${Number(p.month.slice(5))} của ${b.name} đang chờ duyệt.`, edit ? 'Duyệt' : 'Xem', () => Plan.open(b.id, p.month));
+    }
     if (expired.length) add(`${expired.length} người có bằng hoặc hợp đồng đã hết hạn: ${names(expired.map((x) => x.p))}.`, 'Xem hồ sơ', showAlerts);
     if (noExpiry.length) add(`${noExpiry.length} người có bằng chưa nhập ngày hết hạn.`, 'Xem hồ sơ', () => App.go('crew'));
     if (noDoc.length) add(`${noDoc.length} hồ sơ thiếu CCCD hoặc ngày sinh: ${names(noDoc)}.`, 'Xem hồ sơ', () => App.go('crew'));
@@ -246,6 +250,12 @@
       tile('leave', onLeave.length, 'Đang nghỉ', onLeave.map((l) => crewById[l.personId].name).join(', '), '', () => App.go('leave')),
       tile('soon', soon.length, 'Nghỉ 7 ngày tới', '', '', () => App.go('leave')),
       tile('pending', pending.length, 'Đơn chờ duyệt', '', pending.length ? 'warn' : '', () => App.go('leave'))));
+    const planned = (data.plans || []).find((x) => x.id === S.user.boatId + '_' + month);
+    if (boat && (!planned || planned.status === 'draft' || planned.status === 'returned')) {
+      root.append(h('p.note.warn', { id: 'homePlan' },
+        planned?.status === 'returned' ? `Điều hành đã trả lại lịch nghỉ dự kiến tháng ${Number(month.slice(5))}. ` : `Chưa gửi lịch nghỉ dự kiến tháng ${Number(month.slice(5))}. `,
+        button(planned?.status === 'returned' ? 'Xem và sửa' : 'Đăng ký', () => Plan.open(S.user.boatId, month))));
+    }
     root.append(button('+ Đăng ký nghỉ', () => App.go('leave'), 'primary big', { id: 'homeLeave' }));
 
     const recent = leaves.filter((l) => l.status === 'pending' || l.to >= C.addDays(today, -14)).sort((a, b) => b.from.localeCompare(a.from));

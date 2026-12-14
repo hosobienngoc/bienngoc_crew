@@ -10,6 +10,7 @@
     { id: 'today', label: 'Danh bạ thuyền viên', short: 'Danh bạ', icon: '⚓', roles: ['admin', 'coord', 'manager'] },
     { id: 'roster', label: 'Danh bạ thuyền viên', short: 'Danh bạ', icon: '⚓', roles: ['staff'] },
     { id: 'leave', label: 'Báo nghỉ', icon: '📅', roles: ['admin', 'coord', 'staff', 'manager'] },
+    { id: 'plan', label: 'Lịch nghỉ dự kiến', short: 'Dự kiến', icon: '🗓', roles: ['admin', 'coord', 'staff', 'manager'] },
     { id: 'attendance', label: 'Bảng công', icon: '▦', roles: ['admin', 'coord', 'staff', 'manager'] },
     { id: 'crew', label: 'Hồ sơ thuyền viên', short: 'Hồ sơ', icon: '👤', roles: ['admin', 'coord', 'manager'] },
     { id: 'admin', label: 'Quản trị', icon: '⚙', roles: ['admin'] },
@@ -65,7 +66,7 @@
     const main = h('main', { id: 'main' });
     const nav = h('nav.tabs', null, items.map((m) =>
       h('button', { type: 'button', class: m.id === app.page ? 'active' : '', onclick: () => app.go(m.id), 'data-page': m.id },
-        h('i', { 'aria-hidden': 'true' }, m.icon), h('span.full', null, m.label), h('span.short', null, m.short || m.label), m.id === 'leave' && pendingCount() && app.canEdit() ? h('b.count', null, pendingCount()) : null)));
+        h('i', { 'aria-hidden': 'true' }, m.icon), h('span.full', null, m.label), h('span.short', null, m.short || m.label), m.id === 'leave' && pendingCount() && app.canEdit() ? h('b.count', null, pendingCount()) : null, m.id === 'plan' && app.canEdit() && Plan.waiting().length ? h('b.count', null, Plan.waiting().length) : null)));
     root.replaceChildren(...[header(), nav, problems(), main].filter(Boolean));
     try {
       Views[app.page](main);
@@ -145,6 +146,12 @@
       case 'leave.decide': return (op.decision === 'approved' ? 'Duyệt' : 'Từ chối') + ' lịch nghỉ ' + (leave(op.id) ? person(leave(op.id).personId) : '');
       case 'adjust.set': return `Công ${person(op.personId)} ngày ${C.viDate(op.date)}`;
       case 'quota.set': return 'Hạn mức ngày nghỉ tháng ' + op.month;
+      case 'plan.save':
+      case 'plan.decide': {
+        const [b, m] = (op.record ? op.record.id : op.id).split('_');
+        return `Lịch nghỉ dự kiến ${S.view.boats.find((x) => x.id === b)?.name || b} tháng ${Number(m.slice(5))}`;
+      }
+      case 'plan.max': return 'Số ngày nghỉ tối đa tháng ' + op.month;
       case 'roster.upload': return 'Ảnh danh bạ ngày ' + C.viDate(op.date);
       case 'roster.decide': return 'Duyệt ảnh danh bạ';
       case 'image.upload': return 'Ảnh bằng cấp của ' + person(op.personId);
@@ -167,7 +174,7 @@
 
   function accountMenu() {
     modal(S.user.name || S.user.username, h('div.stack', null,
-      h('p.muted', null, `Tài khoản ${S.user.username} · ${C.ROLE_NAMES[S.user.role]} · phiên bản 1.5.2`)),
+      h('p.muted', null, `Tài khoản ${S.user.username} · ${C.ROLE_NAMES[S.user.role]} · phiên bản 1.6.0`)),
     (close) => [
       button('Đổi mật khẩu', () => { close(); changeDialog(); }),
       button('Đăng xuất', async () => {

@@ -430,5 +430,22 @@
     return workbook([{ name: 'Danh sach thuyen vien', rows, widths: [23] }]);
   }
 
-  self.Excel = { daily, attendance, directory };
+  function plan(data, month) {
+    const days = C.monthDays(month);
+    const header = ['Tàu', 'Họ tên', 'Chức vụ', ...days.map((k) => String(Number(k.slice(8)))), 'Tổng', 'Trạng thái'];
+    const rowsOf = (boat) => {
+      const p = (data.plans || []).find((x) => x.id === boat.id + '_' + month);
+      return C.planPeople(data, boat.id, p).map((person) => {
+        const mine = p?.days?.[person.id] || [];
+        return [boat.name, person.name, C.primaryRole(person), ...days.map((k) => (mine.includes(Number(k.slice(8))) ? 'N' : '')), String(mine.length), C.PLAN_STATUS[p?.status || 'draft']];
+      });
+    };
+    const widths = [24, 26, 16, 5];
+    return workbook([
+      { name: 'Tong hop', rows: [header, ...data.boats.flatMap(rowsOf)], widths },
+      ...data.boats.map((b, i) => ({ name: `Tau ${i + 1}`, rows: [header, ...rowsOf(b)], widths })),
+    ]);
+  }
+
+  self.Excel = { daily, attendance, directory, plan };
 })();
