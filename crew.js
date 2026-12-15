@@ -32,21 +32,21 @@
       (!filter.boat || (filter.boat === '-' ? !p.boatId : p.boatId === filter.boat)) &&
       (!filter.status || (p.employmentStatus || 'working') === filter.status) &&
       (!filter.alert || alerts(p, today).length) &&
-      (!q || [p.name, p.doc, p.contractNumber].some((x) => String(x || '').toLocaleLowerCase('vi').includes(q)))), data.boats);
+      (!q || [p.name, p.doc, p.phone, p.contractNumber].some((x) => String(x || '').toLocaleLowerCase('vi').includes(q)))), data.boats);
 
     root.append(h('div.toolbar', null,
       select({ 'data-k': 'crew.boat', 'aria-label': 'Tàu', onchange: (e) => { filter.boat = e.target.value; App.render(); } }, [['', 'Tất cả tàu'], ...data.boats.map((b) => [b.id, b.name]), ['-', 'Chưa phân tàu']], filter.boat),
       select({ 'data-k': 'crew.status', 'aria-label': 'Trạng thái', onchange: (e) => { filter.status = e.target.value; App.render(); } }, [['', 'Mọi trạng thái'], ...Object.entries(C.EMPLOYMENT)], filter.status),
-      h('input', { type: 'search', 'data-k': 'crew.q', id: 'crewSearch', placeholder: 'Tên, CCCD, số hợp đồng…', value: filter.q, onchange: (e) => { filter.q = e.target.value; App.render(); } }),
+      h('input', { type: 'search', 'data-k': 'crew.q', id: 'crewSearch', placeholder: 'Tên, CCCD, điện thoại, số hợp đồng…', value: filter.q, onchange: (e) => { filter.q = e.target.value; App.render(); } }),
       h('label.check', null, h('input', { type: 'checkbox', checked: filter.alert, onchange: (e) => { filter.alert = e.target.checked; App.render(); } }), 'Sắp/đã hết hạn'),
       h('span.grow.total-count', null, `${list.length} người`),
       button('Xuất danh mục Excel', async () => download(await Excel.directory(list), 'BienNgoc_DanhMucThuyenVien.xlsx')),
       edit ? button('+ Thêm thuyền viên', () => editor(null), 'primary', { id: 'addCrew' }) : null));
 
     root.append(h('div.scroll-x.cards-wrap', null, h('table.list.cards', null,
-      h('thead', null, h('tr', null, ['Họ và tên', 'Chức vụ', 'Tàu', 'Ngày sinh', 'CCCD', 'Trạng thái', 'Cần chú ý'].map((x) => h('th', null, x)))),
-      h('tbody', null, list.map((p) => h('tr', { tabindex: 0, 'data-crew': p.id, onclick: () => editor(p.id), onkeydown: (e) => e.key === 'Enter' && editor(p.id) },
-        h('td', null, h('strong', null, p.name)), h('td', { 'data-label': 'Chức vụ' }, C.qualifications(p).join(', ')), h('td', { 'data-label': 'Tàu' }, boatName(p.boatId)), h('td', { 'data-label': 'Ngày sinh' }, p.dob), h('td', { 'data-label': 'CCCD' }, p.doc),
+      h('thead', null, h('tr', null, ['STT', 'Họ và tên', 'Chức vụ theo hợp đồng', 'Tàu', 'Ngày sinh', 'CCCD', 'Điện thoại', 'Trạng thái', 'Cần chú ý'].map((x) => h('th', null, x)))),
+      h('tbody', null, list.map((p, i) => h('tr', { tabindex: 0, 'data-crew': p.id, onclick: () => editor(p.id), onkeydown: (e) => e.key === 'Enter' && editor(p.id) },
+        h('td.stt', null, String(i + 1)), h('td', null, h('strong', null, p.name)), h('td', { 'data-label': 'Chức vụ HĐ' }, p.department || '—'), h('td', { 'data-label': 'Tàu' }, boatName(p.boatId)), h('td', { 'data-label': 'Ngày sinh' }, p.dob), h('td', { 'data-label': 'CCCD' }, p.doc), h('td', { 'data-label': 'Điện thoại' }, p.phone),
         h('td', { 'data-label': 'Trạng thái' }, C.EMPLOYMENT[p.employmentStatus || 'working']),
         h('td', null, alerts(p, today).map(([t, tone]) => badge(t, tone)))))))));
   };

@@ -257,7 +257,7 @@ figure.roster-photo{margin:0 0 12px;position:sticky;top:52px;display:flex;flex-d
   table.cards tr{display:block;background:#fff;border:1px solid var(--line);border-radius:10px;padding:8px 12px;margin-bottom:8px}
   table.cards td{display:flex;flex-wrap:wrap;gap:4px 8px;border:0;padding:2px 0;overflow-wrap:anywhere}
   table.cards td[data-label]::before{content:attr(data-label);color:var(--muted);font-size:13px;width:92px;flex:none}
-  table.cards td:empty{display:none}
+  table.cards td:empty,table.cards td.stt{display:none}
 }
 /* Bảng công trên điện thoại: màu theo nhóm ký hiệu. */
 .k-night{--k:#1f8a4c;--kt:#fff}.k-work{--k:#0f7f8c;--kt:#fff}.k-idle{--k:#c9ced6;--kt:#27313f}.k-repair{--k:#f2a93b;--kt:#3d2600}
@@ -391,3 +391,5 @@ table.plan tfoot td,table.plan tfoot th{font-weight:700;background:#fbf7f7}
 .contracts li .grow{min-width:0;flex:1;overflow-wrap:anywhere}.contracts li small{display:block;color:var(--muted)}
 table.review-doc td{vertical-align:middle;text-align:left!important;overflow-wrap:anywhere}table.review-doc th{text-align:left!important}
 pre.doc-text{white-space:pre-wrap;max-height:240px;overflow:auto;font-size:12px;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px}
+
+td.stt{width:44px;text-align:center;color:var(--muted)}
