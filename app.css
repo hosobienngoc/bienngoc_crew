@@ -396,3 +396,5 @@ td.stt{width:44px;text-align:center;color:var(--muted)}
 
 .change-notes{margin-top:14px}.notes-list{margin:6px 0 0;padding-left:20px}.notes-list li{padding:3px 0;overflow-wrap:anywhere}
 .dash-cols{align-items:stretch}.dash-cols>.card{height:100%;margin-bottom:0}
+
+.cell-detail{margin:10px 0;padding:10px 14px}.cell-detail h3{margin:0;font-size:15px}.cell-info{margin:6px 0 0;display:grid;gap:4px}.cell-info div{display:flex;gap:10px}.cell-info dt{color:var(--muted);width:86px;flex:none}.cell-info dd{margin:0;overflow-wrap:anywhere}

@@ -111,10 +111,20 @@
         selected = new Set([id]);
         anchor = [i, j];
       }
+      last = [i, j];
       paint();
     };
     let bar;
+    let last = null;
+    const detail = h('section.card.cell-detail', { id: 'attDetail', hidden: true });
+    const showDetail = (i, j) => {
+      last = [i, j];
+      detail.hidden = false;
+      detail.replaceChildren(h('div.card-head', null, h('h3', null, `${rows[i].p.name} · ${C.viDate(keys[j])}`), button('Đóng', () => { detail.hidden = true; }, 'ghost')), cellDetail(rows[i].p, keys[j], rows[i].codes[j], index, boatName));
+    };
     const paint = () => {
+      if (last && selected.size === 1) showDetail(last[0], last[1]);
+      else if (selected.size > 1) { detail.hidden = false; detail.replaceChildren(h('p.muted', null, `Đã chọn ${selected.size} ô. Chọn một ô để xem chi tiết.`)); } else detail.hidden = true;
       table.querySelectorAll('td[data-cell]').forEach((td) => td.classList.toggle('sel', selected.has(td.dataset.cell)));
       bar.hidden = !selected.size;
       bar.querySelector('b').textContent = selected.size;
@@ -133,7 +143,7 @@
             class: tone(r.codes[j]) + (adj ? ' adj' : '') + (moved ? ' moved' : '') + (on ? '' : ' gone'),
             'data-cell': edit && on ? `${k}|${r.p.id}` : null,
             title: [moved ? 'Điều động sang ' + boatName(assigned) : '', adj ? 'Sửa tay' + (adj.reason ? ': ' + adj.reason : '') : ''].filter(Boolean).join(' · ') || null,
-            onclick: edit && on ? (e) => click(i, j, e) : null,
+            onclick: on ? (e) => (edit ? click(i, j, e) : showDetail(i, j)) : null,
           }, r.codes[j]);
         }),
         used.map((c) => h('td.total', { class: c === 'P' && (r.tally.P || 0) > limit ? 'over' : '' }, r.tally[c] || ''))))));
@@ -148,13 +158,13 @@
       root.append(h('p.muted', null, 'Bấm một ô để chọn; Shift + bấm để chọn cả vùng; Ctrl + bấm để chọn thêm.'));
     }
 
+    root.append(detail);
     root.append(people.length ? h('div.scroll-x', null, table) : h('p.note', null, 'Không có thuyền viên phù hợp.'));
     if (bar) {
       root.append(bar);
       paint();
     }
     footer(root, rows, limit, boatName, edit);
-    root.append(changeNotes(rows, keys, index, boatName));
 
     function apply(code, reason) {
       const ops = [];
@@ -178,24 +188,21 @@
   const isPhone = () => S.user.role === 'staff' || matchMedia('(max-width: 700px)').matches;
 
   /* Chú thích ký hiệu: các ký hiệu đang có trong tháng, mở ra xem toàn bộ. */
-  /* Ghi chú thay đổi công: luôn hiện thành danh sách, không chỉ khi di chuột (điện thoại không có di chuột). */
-  function changeNotes(rows, keys, index, boatName) {
+  /* Chi tiết một ô công: chỉ hiện khi bấm vào ô, để không phải đọc cả danh sách. */
+  function cellDetail(p, k, code, index, boatName) {
     const names = Object.fromEntries(C.ATT_CODES);
-    const items = [];
-    for (const r of rows) {
-      keys.forEach((k, j) => {
-        if (!C.employedOn(r.p, k)) return;
-        const adj = index.adjust[k + '|' + r.p.id];
-        const assigned = index.assigned[k]?.[r.p.id];
-        const moved = assigned && assigned !== r.p.boatId && r.codes[j] === 'NĐ';
-        if (adj) items.push({ k, name: r.p.name, text: `Sửa tay thành ${adj.code ? adj.code + ' – ' + (names[adj.code] || '') : 'tự tính'}${adj.reason ? '. Lý do: ' + adj.reason : '. Chưa ghi lý do'}` });
-        if (moved) items.push({ k, name: r.p.name, text: 'Điều động sang ' + boatName(assigned) });
-      });
-    }
-    items.sort((a, b) => a.k.localeCompare(b.k) || a.name.localeCompare(b.name, 'vi'));
-    return h('section.card.change-notes', { id: 'attNotes' }, h('div.card-head', null, h('h2', null, 'Ghi chú thay đổi công'), h('span.muted', null, `${items.length} thay đổi`)),
-      items.length ? h('ul.notes-list', null, items.map((x) => h('li', null, h('b', null, C.viDate(x.k)), ' · ', h('strong', null, x.name), ' · ', x.text)))
-        : h('p.muted', null, 'Tháng này chưa có công sửa tay hoặc điều động.'));
+    const adj = index.adjust[k + '|' + p.id];
+    const assigned = index.assigned[k]?.[p.id];
+    const leave = (index.leaves[p.id] || []).find((l) => C.covers(l, k));
+    const rows = [['Công', code ? `${code} – ${names[code] || ''}` : 'Chưa có công']];
+    if (adj) {
+      rows.push(['Cách tính', 'Sửa tay' + (adj.code ? '' : ' (tự tính lại)')]);
+      rows.push(['Lý do', adj.reason || 'Chưa ghi lý do']);
+    } else rows.push(['Cách tính', 'Tự tính từ danh sách chạy tàu và báo nghỉ']);
+    if (assigned && assigned !== p.boatId) rows.push(['Điều động', 'Đi tàu ' + boatName(assigned)]);
+    else if (assigned) rows.push(['Tàu chạy', boatName(assigned)]);
+    if (leave) rows.push(['Báo nghỉ', `${leave.type || ''}${leave.note ? ': ' + leave.note : ''}`.trim() || 'Đã duyệt']);
+    return h('dl.cell-info', null, rows.map(([t, v]) => h('div', null, h('dt', null, t), h('dd', null, v))));
   }
 
   function legend(rows) {
@@ -243,7 +250,6 @@
       return;
     }
     root.append(legend(rows));
-    root.append(changeNotes(rows, keys, index, boatName));
     const todayAt = keys.indexOf(C.todayISO());
     root.append(h('div.people', null, rows.map((r) => {
       const isOpen = filter.person === r.p.id;
@@ -298,7 +304,6 @@
           return h('button.day', { type: 'button', class: tone(code) + (adj ? ' adj' : ''), disabled: !edit || !on, title: info || null, 'data-day': k, onclick: () => editOne(p, k, index) },
             h('small', null, Number(k.slice(8))), h('strong', null, code || '·'), h('span.info', null, info));
         }))));
-    root.append(changeNotes([r], keys, index, boatName));
     if (isPhone()) {
       // Cùng bảng màu với danh sách.
       root.querySelectorAll('.one .calendar.big .day').forEach((el, j) => r.codes[j] && el.classList.add(kind(r.codes[j])));
@@ -311,7 +316,7 @@
   function editOne(p, date, index) {
     const code = select({}, [['', 'Tự tính'], ...C.ATT_CODES.map(([c, n]) => [c, `${c} – ${n}`])], index.adjust[date + '|' + p.id]?.code || '');
     const reason = h('input', { value: index.adjust[date + '|' + p.id]?.reason || '' });
-    modal(`${p.name} · ${C.viDate(date)}`, h('div.stack', null, field('Mã công', code), field('Lý do', reason)), (close) => [button('Huỷ', close), button('Lưu', () => {
+    modal(`${p.name} · ${C.viDate(date)}`, h('div.stack', null, cellDetail(p, date, C.attendanceCode(index, date, p), index, (id) => (S.view.boats.find((b) => b.id === id) || {}).name || ''), field('Mã công', code), field('Lý do', reason)), (close) => [button('Huỷ', close), button('Lưu', () => {
       if (C.LEAVE_ATT_CODES.includes(code.value) && index.assigned[date]?.[p.id]) return toast('Đang có tên trong danh sách chạy tàu, không chấm mã nghỉ.', 'bad');
       close();
       Store.change({ type: 'adjust.set', date, personId: p.id, code: code.value, reason: reason.value });
