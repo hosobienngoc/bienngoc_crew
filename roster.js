@@ -257,6 +257,10 @@
     root.append(card('Gửi ảnh danh bạ', 'chụp rõ cả trang, đủ sáng', days.map(([date, label]) => {
       const state = status(date, boat.id);
       const r = find(date, boat.id);
+      if (C.isParked(data, date, boat.id)) {
+        return h('div.roster-send', { 'data-send': date },
+          h('div.grow', null, h('strong', null, `${label} ${short(date)}`), ' ', badge('Tàu đỗ', ''), h('small', null, 'Không cần gửi ảnh danh bạ.')));
+      }
       return h('div.roster-send', { 'data-send': date },
         h('div.grow', null, h('strong', null, `${label} ${short(date)}`), ' ', state ? badge(state[0], state[1]) : badge('Chưa gửi', ''),
           r && r.status === 'rejected' && r.note ? h('small.bad', null, 'Điều hành: ' + r.note) : null),

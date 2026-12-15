@@ -78,14 +78,15 @@
     const state = !day ? 'Chưa lập' : day.trip.locked ? 'Đã chốt' : 'Bản nháp';
     const showAlerts = () => { Views.crew.showAlerts(); App.go('crew'); };
 
-    const photos = data.boats.map((b) => ({ b, r: Roster.find(today, b.id) })).filter((x) => x.r);
-    const waiting = (data.rosters || []).filter((r) => r.status === 'pending' && r.date >= C.addDays(today, -7)).sort((a, b) => a.date.localeCompare(b.date));
+    const sailing = data.boats.filter((b) => !C.isParked(data, today, b.id));
+    const photos = sailing.map((b) => ({ b, r: Roster.find(today, b.id) })).filter((x) => x.r);
+    const waiting = (data.rosters || []).filter((r) => r.status === 'pending' && r.date >= C.addDays(today, -7) && !C.isParked(data, r.date, r.boatId)).sort((a, b) => a.date.localeCompare(b.date));
 
     root.append(h('h3.section', null, 'Hôm nay'));
     root.append(h('div.tiles', null,
       tile('boats', day ? `${day.running.length}/${data.boats.length}` : '—', 'Tàu chạy', state, !day || !day.trip.locked ? 'warn' : 'ok', openDay(today)),
       tile('guests', day ? fmt(day.guests) : '—', 'Khách đăng ký', day ? 'Tổng dự kiến ' + fmt(day.total) : '', '', openDay(today)),
-      tile('rosters', `${photos.length}/${data.boats.length}`, 'Ảnh danh bạ đã gửi', waiting.length ? `${waiting.length} ảnh chờ duyệt` : '', waiting.length ? 'warn' : '', openDay(today, photos[0]?.b.id)),
+      tile('rosters', `${photos.length}/${sailing.length}`, 'Ảnh danh bạ đã gửi', waiting.length ? `${waiting.length} ảnh chờ duyệt` : '', waiting.length ? 'warn' : '', openDay(today, photos[0]?.b.id)),
       tile('crew', day ? day.crew.size : '—', 'Thuyền viên đi tàu', `trên ${working.length} người đang làm việc`, '', openDay(today)),
       tile('leave', onLeave.length, 'Đang nghỉ', 'theo báo nghỉ đã duyệt', '', () => App.go('leave')),
       tile('pending', pending.length, 'Đơn nghỉ chờ duyệt', '', pending.length ? 'warn' : '', () => App.go('leave')),

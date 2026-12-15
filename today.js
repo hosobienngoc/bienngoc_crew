@@ -38,7 +38,7 @@
     const editable = App.canEdit() && !trip.locked && (!S.from || date >= S.from);
     const crewById = C.indexBy(data.crew);
     const running = data.boats.filter((b) => trip.selected.includes(b.id));
-    const shown = data.boats.filter((b) => trip.selected.includes(b.id) || Roster.status(date, b.id));
+    const shown = running; // tàu đỗ: ẩn cả phần ảnh danh bạ
     if (active !== 'all' && !shown.some((b) => b.id === active)) active = running[0]?.id || shown[0]?.id || '';
 
     const save = (change) => {
@@ -185,7 +185,7 @@
       }), h('span', null, h('strong', null, b.name), h('small', null, b.reg)));
     const card = h('div.boat', { class: on ? '' : 'off', 'data-card': b.id }, toggle);
     if (!on) {
-      card.append(h('p.muted', null, 'Tàu đỗ'), Roster.statusBadge(date, b.id) || '');
+      card.append(h('p.muted', null, 'Tàu đỗ'));
       return card;
     }
     const missing = missingRoles(v);

@@ -223,6 +223,15 @@
     const end = p.employmentStatus === 'left' ? toISO(p.terminationDate) : '';
     return !!end && date < end;
   }
+  /*
+   * Tàu đỗ ngày này: danh sách đã lưu (nháp hoặc chốt) không chọn tàu. Ngày chưa lập thì không coi là đỗ.
+   * Tài khoản tàu chỉ nhận danh sách đã chốt, nên máy chủ gửi thêm data.parked cho ngày còn nháp.
+   */
+  function isParked(data, date, boatId) {
+    const trip = data.trips.find((t) => t.id === date);
+    if (trip) return !trip.selected.includes(boatId);
+    return (data.parked || []).includes(date);
+  }
   const byName = (a, b) => String(a.name).localeCompare(String(b.name), 'vi');
   const byOrder = (a, b) => (Number(a.order) || 999) - (Number(b.order) || 999) || byName(a, b);
 
@@ -489,7 +498,7 @@
   const api = { PLAN_STATUS, PLAN_MAX_DEFAULT, planMax, isCook, planPeople, planCheck, tickets, tripTotal, matchRoster, roleFromText,
     ROLE_NAMES, REPORT_ROLES, DEPARTMENTS, LEAVE_TYPES, ATT_CODES, LEAVE_ATT_CODES, STATUS, EMPLOYMENT, TRIP_DEFAULTS, P_LIMIT_DEFAULT,
     clone, pad, todayISO, addDays, monthDays, viDate, weekday, toISO, daysUntil, normRole, splitRoles, qualifications, primaryRole,
-    certFor, memberCert, covers, leaveOn, isWorking, employedOn, byName, byOrder, newTrip, sortMembers, indexBy, tripIssues,
+    certFor, memberCert, covers, leaveOn, isWorking, employedOn, isParked, byName, byOrder, newTrip, sortMembers, indexBy, tripIssues,
     attendanceIndex, attendanceCode, sortPeople, applyOp, opTarget,
   };
   root.Core = api;
