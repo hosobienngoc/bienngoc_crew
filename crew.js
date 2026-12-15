@@ -94,6 +94,7 @@
           field('Quốc tịch', bind(p, 'nationality')),
           field('Nơi sinh', bind(p, 'birthplace')),
           field('Quê quán', bind(p, 'hometown', { id: 'fHometown' })),
+          field('Địa chỉ thường trú', bind(p, 'address', { id: 'fAddress' })),
           field('Điện thoại', bind(p, 'phone', { inputmode: 'tel' }))),
         h('fieldset', null, h('legend', null, 'Chức vụ kiêm nhiệm'), concurrent),
         h('fieldset', null, h('legend', null, 'Bằng cấp / chứng chỉ'), certs,
@@ -169,31 +170,34 @@
       const boat = (v) => data.boats.find((b) => b.id === v)?.name || v;
       const date = (v) => (v ? C.viDate(v) : '');
       const types = { fixed: 'Có thời hạn', indefinite: 'Không xác định thời hạn', probation: 'Thử việc', seasonal: 'Thời vụ' };
-      const FIELDS = [['name', 'Họ và tên'], ['dob', 'Ngày sinh'], ['doc', 'Số CCCD'], ['gender', 'Giới tính'], ['nationality', 'Quốc tịch'], ['birthplace', 'Nơi sinh'], ['hometown', 'Quê quán'], ['phone', 'Điện thoại'],
+      const FIELDS = [['name', 'Họ và tên'], ['dob', 'Ngày sinh'], ['doc', 'Số CCCD'], ['gender', 'Giới tính'], ['nationality', 'Quốc tịch'], ['birthplace', 'Nơi sinh'], ['hometown', 'Quê quán'], ['address', 'Địa chỉ thường trú'], ['phone', 'Điện thoại'],
         ['primaryRole', 'Chức vụ'], ['boatId', 'Tàu mặc định', boat], ['department', 'Vị trí theo hợp đồng'], ['hireDate', 'Ngày bắt đầu làm', date],
         ['contractType', 'Loại hợp đồng', (v) => types[v] || ''], ['contractNumber', 'Số hợp đồng'], ['contractSigned', 'Ngày ký', date], ['contractStart', 'Bắt đầu hợp đồng', date], ['contractEnd', 'Hết hạn hợp đồng', date]];
       const values = Object.assign({}, found);
       if (values.contractType === 'indefinite' && p.contractEnd) values.contractEnd = '';
-      const rows = FIELDS.filter(([k]) => k in values && values[k] !== (p[k] || '')).map(([k, label, show]) => ({ k, label, show: show || ((v) => v), now: p[k] || '' }));
+      const rows = FIELDS.filter(([k]) => k in values && (values[k] || p[k])).map(([k, label, show]) => ({ k, label, show: show || ((v) => v), now: p[k] || '', same: values[k] === (p[k] || '') }));
+      const changed = rows.filter((r) => !r.same);
+      const KEY = [['doc', 'Số CCCD'], ['phone', 'Điện thoại'], ['address', 'Địa chỉ thường trú'], ['dob', 'Ngày sinh'], ['name', 'Họ và tên']];
+      const missing = KEY.filter(([k]) => !values[k]).map(([, l]) => l);
       const read = text ? h('details', null, h('summary', null, 'Xem chữ máy đọc được'), h('pre.doc-text', null, text)) : null;
-      const found0 = Object.keys(found).length;
-      if (!rows.length) {
+      const miss = missing.length ? h('p.note', { id: 'contractMissing' }, 'Chưa đọc được: ' + missing.join(', ') + '. Thường do phần này viết tay hoặc hợp đồng không ghi. Mở "Xem chữ máy đọc được" để kiểm tra, rồi nhập tay.') : null;
+      if (!changed.length) {
         modal('Đọc hợp đồng', h('div.stack', null,
-          h('p.note', null, found0 ? 'Tệp đã lưu. Thông tin trong hợp đồng khớp với hồ sơ.' : 'Tệp đã lưu nhưng chưa đọc được thông tin. Hãy điền tay.'), read),
+          h('p.note', null, rows.length ? 'Tệp đã lưu. Mọi thông tin đọc được đều khớp với hồ sơ: ' + rows.map((r) => r.label).join(', ') + '.' : 'Tệp đã lưu nhưng chưa đọc được thông tin nào. Hãy điền tay.'), miss, read),
         (close) => [button('Đóng', close, 'primary')], { wide: true });
         return;
       }
       // Ô đang trống và thông tin hợp đồng được chọn sẵn; thông tin cá nhân đã có thì để người dùng quyết định.
-      for (const r of rows) r.on = !r.now || r.k.startsWith('contract');
+      for (const r of rows) r.on = !r.same && (!r.now || r.k.startsWith('contract'));
       modal('Thông tin đọc được từ hợp đồng', h('div.stack', null,
-        h('p.note', null, 'Đối chiếu với hợp đồng, bỏ chọn dòng sai rồi bấm Điền vào hồ sơ. Sau đó bấm Lưu hồ sơ.'),
+        h('p.note', null, 'Đối chiếu với hợp đồng, bỏ chọn dòng sai rồi bấm Điền vào hồ sơ. Sau đó bấm Lưu hồ sơ.'), miss,
         h('div.table-wrap', null, h('table.stat.review-doc', null,
           h('thead', null, h('tr', null, ['Điền', 'Ô thông tin', 'Đang có', 'Đọc được'].map((x) => h('th', null, x)))),
           h('tbody', null, rows.map((r) => h('tr', { 'data-field': r.k },
-            h('td', null, h('input', { type: 'checkbox', checked: r.on, 'aria-label': 'Điền ' + r.label, onchange: (e) => (r.on = e.target.checked) })),
+            h('td', null, r.same ? '' : h('input', { type: 'checkbox', checked: r.on, 'aria-label': 'Điền ' + r.label, onchange: (e) => (r.on = e.target.checked) })),
             h('td', null, r.label),
             h('td', null, r.now ? r.show(r.now) : '—'),
-            h('td', null, h('strong', null, values[r.k] ? r.show(values[r.k]) : '(để trống)'))))))), read),
+            h('td', null, h('strong', null, values[r.k] ? r.show(values[r.k]) : '(để trống)'), r.same ? ' (khớp)' : '')))))), read),
       (close) => [button('Bỏ qua', close), button('Điền vào hồ sơ', () => {
         for (const r of rows.filter((x) => x.on)) p[r.k] = values[r.k];
         p.concurrentRoles = p.concurrentRoles.filter((x) => x !== p.primaryRole);

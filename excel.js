@@ -421,11 +421,11 @@
     ]);
   }
 
-  const DIRECTORY_HEADERS = ['Mã hồ sơ', 'Tàu mặc định', 'Họ và tên', 'Chức danh có thể đảm nhiệm', 'Ngày sinh', 'Số CCCD', 'Số bằng thuyền viên', 'Ngày hết hạn bằng', 'Giới tính', 'Quốc tịch', 'Nơi sinh', 'Quê quán'];
+  const DIRECTORY_HEADERS = ['Mã hồ sơ', 'Tàu mặc định', 'Họ và tên', 'Chức danh có thể đảm nhiệm', 'Ngày sinh', 'Số CCCD', 'Số bằng thuyền viên', 'Ngày hết hạn bằng', 'Giới tính', 'Quốc tịch', 'Nơi sinh', 'Quê quán', 'Địa chỉ thường trú', 'Điện thoại'];
   function directory(people) {
     const rows = [DIRECTORY_HEADERS, ...people.map((p) => {
       const cert = C.certFor(p, C.primaryRole(p));
-      return [p.id, p.boatId, p.name, C.qualifications(p).join(', '), p.dob, p.doc, cert.number, cert.expiry, p.gender, p.nationality, p.birthplace, p.hometown];
+      return [p.id, p.boatId, p.name, C.qualifications(p).join(', '), p.dob, p.doc, cert.number, cert.expiry, p.gender, p.nationality, p.birthplace, p.hometown, p.address, p.phone];
     })];
     return workbook([{ name: 'Danh sach thuyen vien', rows, widths: [23] }]);
   }

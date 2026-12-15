@@ -39,9 +39,27 @@
         break;
       }
     }
+    // Không thấy câu mở đầu quen thuộc (máy đọc sai chữ): bỏ các dòng của công ty rồi coi phần còn lại là của người lao động.
+    if (!person && /sinh|CCCD|căn cước|CMND|chứng minh|quốc tịch|thường trú/iu.test(head)) {
+      const cutAt = head.search(/(?:^|\n)[^\n]*(?:một bên là|bên B|người lao động)[^\n]*/iu);
+      const from = cutAt >= 0 ? cutAt : head.search(/Email[^\n]*\n/iu);
+      if (from >= 0) person = head.slice(from);
+    }
     const stop = person.search(/Thỏa thuận|Bằng cấp|Trình độ chuyên môn/iu);
     if (stop > 0) person = person.slice(0, stop);
     return { head, person, body: text.slice(end) };
+  }
+
+  /* Địa chỉ thường trú: sau nhãn, có thể xuống dòng; dừng ở nhãn kế tiếp (Số CCCD, Cấp ngày...). */
+  function address(person) {
+    const m = person.match(/(?:địa\s*chỉ\s*thường\s*trú|nơi\s*thường\s*trú|hộ\s*khẩu\s*thường\s*trú|HKTT|thường\s*trú|nơi\s*cư\s*trú|nơi\s*ở\s*hiện\s*(?:nay|tại)|địa\s*chỉ)\s*(?:\([^)\n]*\))?\s*[:：]?[ \t]*([^\n]*)\n?([^\n]*)/iu);
+    if (!m) return '';
+    const STOP = /(?:S[\p{L}]{0,2}\s*(?:CCCD|CMND|CMTND)|căn cước|chứng minh|Cấp ngày|Điện thoại|SĐT|Thỏa thuận|Nghề nghiệp|Quốc tịch|Sinh ngày).*$/iu;
+    let first = m[1].replace(STOP, '').trim();
+    const next = m[2];
+    if (first && next && !STOP.test(next.slice(0, 12)) && !/[:：]/.test(next.slice(0, 25)) && !/^(?:Điều|\d+\.)/iu.test(next.trim())) first += ' ' + next.replace(STOP, '').trim();
+    else if (!first && next && !/[:：]/.test(next.slice(0, 25))) first = next.replace(STOP, '').trim();
+    return first.replace(/[\s,;.:-]+$/, '').replace(/\s{2,}/g, ' ').trim();
   }
 
   function contractType(all, body) {
@@ -80,8 +98,20 @@
       const born = cut(after(person, `Nơi sinh|Sinh ngày\\s*[:：]?\\s*${DATE.replace('(', '(?:')}\\s*,?\\s*tại`)).replace(/,$/, '');
       set('birthplace', born);
       set('hometown', cut(after(person, 'Quê quán|Nguyên quán|Quê\\s*(?=[:：])')).replace(/,$/, '') || born);
-      const phone = after(person, 'Điện thoại(?: di động| liên hệ)?|SĐT|ĐT', '((?:\\+84|0)[\\d .]{8,13})').replace(/\D/g, '').replace(/^84/, '0');
+      set('address', address(person));
+      const phone = after(person, 'Điện thoại(?: di động| liên hệ)?|SĐT|ĐT|Số điện thoại|Tel|Phone|Liên hệ', '((?:\\+84|0)[\\d .]{8,13})').replace(/\D/g, '').replace(/^84/, '0');
       if (phone.length === 10) out.phone = phone;
+      else {
+        // Số ghi lẻ ở chỗ khác trong phần người lao động (không có nhãn): nhận số di động 10 chữ số, không trùng số CCCD.
+        const loose = (person.match(/(?<!\d)(?:\+84|0)(?:[ .]?\d){9}(?!\d)/g) || []).map((x) => x.replace(/\D/g, '').replace(/^84/, '0')).find((x) => x.length === 10 && x !== out.doc);
+        if (loose) out.phone = loose;
+      }
+    }
+
+    // Số CCCD ghi ở chỗ khác (không đứng sau nhãn): lấy dãy 12 số bắt đầu bằng 0 trong phần đầu hợp đồng, bỏ qua số điện thoại.
+    if (!out.doc) {
+      const cand = (head.match(/(?<!\d)0\d{2}[ .]?\d{9}(?!\d)/g) || []).map((x) => x.replace(/\D/g, '')).find((x) => x.length === 12);
+      if (cand) out.doc = cand;
     }
 
     const number = (head.match(/Số\s*(?:hợp đồng|HĐLĐ|HĐ)?\s*[:：]?\s*([0-9]{1,5}[\p{L}\d]*\s*[\/\-]\s*[\p{L}\d\/\-.&]*(?:HĐ|HD)[\p{L}\d\/\-.&]*)/iu) || [])[1];
