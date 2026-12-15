@@ -93,6 +93,7 @@
           field('Giới tính', sel(p, 'gender', [['', '—'], ['Nam', 'Nam'], ['Nữ', 'Nữ']], 'Giới tính')),
           field('Quốc tịch', bind(p, 'nationality')),
           field('Nơi sinh', bind(p, 'birthplace')),
+          field('Quê quán', bind(p, 'hometown', { id: 'fHometown' })),
           field('Điện thoại', bind(p, 'phone', { inputmode: 'tel' }))),
         h('fieldset', null, h('legend', null, 'Chức vụ kiêm nhiệm'), concurrent),
         h('fieldset', null, h('legend', null, 'Bằng cấp / chứng chỉ'), certs,
@@ -168,7 +169,7 @@
       const boat = (v) => data.boats.find((b) => b.id === v)?.name || v;
       const date = (v) => (v ? C.viDate(v) : '');
       const types = { fixed: 'Có thời hạn', indefinite: 'Không xác định thời hạn', probation: 'Thử việc', seasonal: 'Thời vụ' };
-      const FIELDS = [['name', 'Họ và tên'], ['dob', 'Ngày sinh'], ['doc', 'Số CCCD'], ['gender', 'Giới tính'], ['nationality', 'Quốc tịch'], ['birthplace', 'Nơi sinh'], ['phone', 'Điện thoại'],
+      const FIELDS = [['name', 'Họ và tên'], ['dob', 'Ngày sinh'], ['doc', 'Số CCCD'], ['gender', 'Giới tính'], ['nationality', 'Quốc tịch'], ['birthplace', 'Nơi sinh'], ['hometown', 'Quê quán'], ['phone', 'Điện thoại'],
         ['primaryRole', 'Chức vụ'], ['boatId', 'Tàu mặc định', boat], ['department', 'Vị trí theo hợp đồng'], ['hireDate', 'Ngày bắt đầu làm', date],
         ['contractType', 'Loại hợp đồng', (v) => types[v] || ''], ['contractNumber', 'Số hợp đồng'], ['contractSigned', 'Ngày ký', date], ['contractStart', 'Bắt đầu hợp đồng', date], ['contractEnd', 'Hết hạn hợp đồng', date]];
       const values = Object.assign({}, found);

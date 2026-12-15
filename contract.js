@@ -27,20 +27,21 @@
   const cut = (s) => String(s || '').replace(NEXT, '').replace(/[.\s:-]+$/, '').trim();
   const title = (s) => (s === s.toUpperCase() ? s.toLowerCase().replace(/(^|[\s-])(\p{L})/gu, (m, a, b) => a + b.toUpperCase()) : s);
 
-  /* Tách phần nói về người lao động, để không lấy nhầm thông tin của người đại diện công ty. */
+  /* Tách phần nói về người lao động, để không lấy nhầm thông tin của người đại diện công ty (có cả điện thoại, địa chỉ). */
   function sections(text) {
     const firstArticle = text.search(/(^|\n)\s*Điều\s*1\b/iu);
     const end = firstArticle < 0 ? text.length : firstArticle;
     const head = text.slice(0, end);
-    let start = -1;
-    for (const m of head.matchAll(/(?<!sử dụng\s)người lao động|bên\s*b\b|(?:và )?một bên là(?![\s\S]*một bên là)/giu)) {
-      // Lấy chỗ đầu tiên mà ngay sau đó có ngày sinh hoặc số giấy tờ.
-      if (/sinh|CCCD|căn cước|CMND|chứng minh/iu.test(head.slice(m.index, m.index + 500))) {
-        start = m.index;
+    let person = '';
+    for (const m of head.matchAll(/(?:bên\s*là\s*)?người\s*lao\s*động\s*[,:(]?\s*(?:ông|bà|anh|chị)\b|và\s*(?:một\s*)?bên\s*là\s*(?:ông|bà)|bên\s*B\b|người\s*lao\s*động\s*[:：]/giu)) {
+      if (/sinh|CCCD|căn cước|CMND|chứng minh|quốc tịch/iu.test(head.slice(m.index, m.index + 400))) {
+        person = head.slice(m.index);
         break;
       }
     }
-    return { head, person: start < 0 ? '' : head.slice(start), body: text.slice(end) };
+    const stop = person.search(/Thỏa thuận|Bằng cấp|Trình độ chuyên môn/iu);
+    if (stop > 0) person = person.slice(0, stop);
+    return { head, person, body: text.slice(end) };
   }
 
   function contractType(all, body) {
@@ -64,16 +65,21 @@
     const set = (key, value) => { if (value) out[key] = value; };
 
     if (person) {
-      const name = title(cut(after(person, 'Ông\\s*\\/\\s*Bà|Ông\\s*\\(\\s*Bà\\s*\\)|Họ\\s*(?:và\\s*)?(?:chữ đệm và )?tên(?: người lao động)?|(?<=\\n|một bên là\\s|^)(?:Ông|Bà)(?=\\s+\\p{Lu})|(?<![\\p{L}])(?:Ông|Bà)(?=\\s*[:：])')));
+      const name = title(cut(after(person, 'Người lao động\\s*,?\\s*(?:ông|bà|anh|chị)|Ông\\s*\\/\\s*Bà|Ông\\s*\\(\\s*Bà\\s*\\)|Họ\\s*(?:và\\s*)?(?:chữ đệm và )?tên(?: người lao động)?|(?<=\\n|một bên là\\s|^)(?:Ông|Bà)(?=\\s+\\p{Lu})|(?<![\\p{L}])(?:Ông|Bà)(?=\\s*[:：])')));
       if (/^\p{L}+(?:\s\p{L}+){1,6}$/u.test(name)) out.name = name;
       set('dob', vn(iso(after(person, 'Sinh ngày|Ngày(?:,? tháng,?)?(?:,? năm)? sinh|Năm sinh', DATE))));
-      const doc = after(person, 'CCCD|Căn cước(?: công dân)?|CMTND|CMND|Chứng minh(?: thư)?(?: nhân dân)?|định danh(?: cá nhân)?',
-        '(?:số|\\/|hoặc|CCCD|CMND|Hộ chiếu|[ \\n:：])*((?:\\d[ .]?){9,12})').replace(/\D/g, '');
+      const idLine = person.match(/(?:S[\p{L}]{0,2}\s*)?(?:CCCD|CMND|CMTND|căn cước|chứng minh[^\n:]{0,25}|định danh[^\n:]{0,20})\s*(?:số)?\s*[:：.]?\s*([^\n]*)\n?([^\n]*)/iu);
+      const digits = (t) => (String(t).match(/(?:\d[ .]?){9,12}/) || [''])[0].replace(/\D/g, '');
+      let doc = idLine ? digits(idLine[1]) || digits(idLine[2].slice(0, 20)) : '';
+      if (!doc) doc = (person.match(/(?<!\d)0\d{2}[ .]?\d{9}(?!\d)|(?<!\d)\d{12}(?!\d)/) || [''])[0].replace(/\D/g, '');
       if (doc.length === 9 || doc.length === 12) out.doc = doc;
       const gender = after(person, 'Giới tính', '(Nam|Nữ)(?![\\p{L}\\/])');
       set('gender', gender ? title(gender) : '');
       set('nationality', title(cut(after(person, 'Quốc tịch'))));
-      set('birthplace', cut(after(person, `Nơi sinh|Sinh ngày\\s*[:：]?\\s*${DATE.replace('(', '(?:')}\\s*,?\\s*tại`)).replace(/,$/, ''));
+      // "Sinh ngày ... Tại: Thái Bình" là nơi sinh; hợp đồng ít khi ghi riêng quê quán nên lấy cùng giá trị.
+      const born = cut(after(person, `Nơi sinh|Sinh ngày\\s*[:：]?\\s*${DATE.replace('(', '(?:')}\\s*,?\\s*tại`)).replace(/,$/, '');
+      set('birthplace', born);
+      set('hometown', cut(after(person, 'Quê quán|Nguyên quán|Quê\\s*(?=[:：])')).replace(/,$/, '') || born);
       const phone = after(person, 'Điện thoại(?: di động| liên hệ)?|SĐT|ĐT', '((?:\\+84|0)[\\d .]{8,13})').replace(/\D/g, '').replace(/^84/, '0');
       if (phone.length === 10) out.phone = phone;
     }
@@ -94,8 +100,8 @@
     set('hireDate', iso(after(text, 'Ngày (?:bắt đầu (?:làm việc|đi làm)|vào làm(?: việc)?)', DATE)));
 
     // Ưu tiên nhãn rõ nghĩa; "Công việc" phải có dấu hai chấm để không bắt nhầm tiêu đề Điều 1.
-    const job = ['Chức danh(?: chuyên môn| công việc| nghề nghiệp)?', 'Vị trí(?: công việc| làm việc| chuyên môn)?', 'Chức vụ', 'Công việc(?: phải làm| chuyên môn| đảm nhận)?(?=\\s*[:：])']
-      .map((label) => cut(after(terms, label))).find((x) => x && C.roleFromText(x)) || '';
+    const job = ['Chức danh(?: chuyên môn| công việc| nghề nghiệp)?', 'Vị trí(?: công việc| làm việc| chuyên môn)?', 'Nghề nghiệp', 'Chức vụ', 'Công việc(?: phải làm| chuyên môn| đảm nhận)?(?=\\s*[:：])']
+      .map((label) => cut(after(label === 'Nghề nghiệp' ? person || terms : terms, label))).find((x) => x && C.roleFromText(x)) || '';
     if (job) {
       const role = C.roleFromText(job);
       set('primaryRole', C.REPORT_ROLES.includes(role) ? role : '');

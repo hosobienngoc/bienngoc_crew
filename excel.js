@@ -182,7 +182,7 @@
       const [family, given] = surname(p.name);
       const cert = C.memberCert(p, x.m);
       const values = {
-        A: j + 1, B: family, C: given, D: x.role, E: p.nationality || 'Việt Nam', F: p.dob || '', G: p.birthplace || 'Việt Nam',
+        A: j + 1, B: family, C: given, D: x.role, E: p.nationality || 'Việt Nam', F: p.dob || '', G: p.hometown || p.birthplace || 'Việt Nam',
         H: p.gender || '', I: p.doc || '', J: cert.number, K: p.issuingCountry || 'Việt Nam', L: cert.expiry,
       };
       for (const [col, value] of Object.entries(values)) c(col + r, value);
@@ -421,11 +421,11 @@
     ]);
   }
 
-  const DIRECTORY_HEADERS = ['Mã hồ sơ', 'Tàu mặc định', 'Họ và tên', 'Chức danh có thể đảm nhiệm', 'Ngày sinh', 'Số CCCD', 'Số bằng thuyền viên', 'Ngày hết hạn bằng', 'Giới tính', 'Quốc tịch', 'Nơi sinh'];
+  const DIRECTORY_HEADERS = ['Mã hồ sơ', 'Tàu mặc định', 'Họ và tên', 'Chức danh có thể đảm nhiệm', 'Ngày sinh', 'Số CCCD', 'Số bằng thuyền viên', 'Ngày hết hạn bằng', 'Giới tính', 'Quốc tịch', 'Nơi sinh', 'Quê quán'];
   function directory(people) {
     const rows = [DIRECTORY_HEADERS, ...people.map((p) => {
       const cert = C.certFor(p, C.primaryRole(p));
-      return [p.id, p.boatId, p.name, C.qualifications(p).join(', '), p.dob, p.doc, cert.number, cert.expiry, p.gender, p.nationality, p.birthplace];
+      return [p.id, p.boatId, p.name, C.qualifications(p).join(', '), p.dob, p.doc, cert.number, cert.expiry, p.gender, p.nationality, p.birthplace, p.hometown];
     })];
     return workbook([{ name: 'Danh sach thuyen vien', rows, widths: [23] }]);
   }

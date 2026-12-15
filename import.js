@@ -92,7 +92,7 @@
         images: certificates.reduce((all, c) => all.concat(images(c.id, c.driveReceipt)), []),
         birthplace: p.birthplace || p.placeOfBirth || '',
       };
-      for (const k of ['gender', 'nationality', 'issuingCountry', 'certificate', 'expiry', 'employmentStatus', 'hireDate', 'terminationDate', 'contractType', 'contractNumber', 'contractSigned', 'contractStart', 'contractEnd', 'employmentNotes']) out[k] = p[k] || '';
+      for (const k of ['gender', 'nationality', 'hometown', 'issuingCountry', 'certificate', 'expiry', 'employmentStatus', 'hireDate', 'terminationDate', 'contractType', 'contractNumber', 'contractSigned', 'contractStart', 'contractEnd', 'employmentNotes']) out[k] = p[k] || '';
       out.employmentStatus = out.employmentStatus || 'working';
       return out;
     });
