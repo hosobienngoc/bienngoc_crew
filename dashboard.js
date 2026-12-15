@@ -122,8 +122,8 @@
     /* Tàu hôm nay */
     cols.append(card('Tàu hôm nay', state,
       day
-        ? table(['Tàu', 'Trạng thái', 'Khách', 'Thuyền viên', 'Tổng dự kiến'], day.boats.map((x) => [
-            x.b.name, x.on ? badge('Chạy', 'ok') : badge('Đỗ', ''), x.on ? fmt(x.guests) : '—', x.on ? x.crew.length : '—', x.on ? fmt(x.total) : '—']), { id: 'boatsToday' })
+        ? table(['Tàu', 'Trạng thái', 'Khách', 'Thuyền viên'], day.boats.map((x) => [
+            x.b.name, x.on ? badge('Chạy', 'ok') : badge('Đỗ', ''), x.on ? fmt(x.guests) : '—', x.on ? x.crew.length : '—']), { id: 'boatsToday' })
         : h('p.muted', null, 'Chưa lập danh sách hôm nay.')));
 
     /* Báo nghỉ thực tế, 7 ngày tới */
@@ -164,7 +164,7 @@
     root.append(cols2);
     cols2.append(card('Khách theo ngày', null, locked.length ? chart(days, byDay) : h('p.muted', null, 'Chưa có ngày nào được chốt trong tháng.')));
     cols2.append(card('Theo tàu trong tháng', null,
-      table(['Tàu', 'Ngày chạy', 'Khách', 'Tổng dự kiến'], perBoat.map((x) => [x.b.name, x.runs, fmt(x.guests), fmt(x.total)]), { id: 'boatsMonth' })));
+      table(['Tàu', 'Ngày chạy', 'Khách'], perBoat.map((x) => [x.b.name, x.runs, fmt(x.guests)]), { id: 'boatsMonth' })));
 
     /* Nhân sự */
     root.append(h('h3.section', null, 'Nhân sự'));
