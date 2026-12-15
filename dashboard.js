@@ -99,6 +99,12 @@
       const b = data.boats.find((x) => x.id === r.boatId);
       if (b) add(`Ảnh danh bạ ${b.name} ngày ${dm(r.date)} đang chờ duyệt.`, edit ? 'Đối chiếu' : 'Xem', openDay(r.date, b.id));
     }
+    const birthdays = working.map((p) => ({ p, d: C.toISO(p.dob) })).filter((x) => x.d && x.d.slice(5) === today.slice(5) && x.d < today)
+      .sort((a, b) => a.p.name.localeCompare(b.p.name, 'vi'));
+    if (birthdays.length) {
+      add(`Sinh nhật hôm nay (${birthdays.length}): ${birthdays.map((x) => `${x.p.name} (${boatName(data, x.p.boatId) || 'chưa phân tàu'}, ${Number(today.slice(0, 4)) - Number(x.d.slice(0, 4))} tuổi)`).join('; ')}.`, 'Xem hồ sơ', () => App.go('crew'));
+      todo[todo.length - 1].dataset.todo = 'birthday';
+    }
     const tomorrow = C.addDays(today, 1);
     const next = data.trips.find((t) => t.id === tomorrow);
     if (!day || !day.trip.locked) add(day ? 'Danh sách hôm nay chưa chốt.' : 'Chưa lập danh sách hôm nay.', edit ? 'Mở danh sách' : 'Xem', openDay(today));
