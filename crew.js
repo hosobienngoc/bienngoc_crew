@@ -138,12 +138,28 @@
     }
 
     const oldServer = (e) => (e.code === 'BAD' ? 'Máy chủ Apps Script chưa được cập nhật lên bản 1.11 nên chưa nhận hợp đồng.' : e.message);
-    const toBase64 = (f) => new Promise((ok, no) => {
+    /* Đọc tệp thành base64. Thử arrayBuffer trước, lỗi thì dùng FileReader; báo rõ lý do khi không đọc được. */
+    const fromReader = (f) => new Promise((ok, no) => {
       const r = new FileReader();
       r.onload = () => ok(String(r.result).slice(String(r.result).indexOf(',') + 1));
-      r.onerror = () => no(new Error('Không đọc được tệp.'));
+      r.onerror = () => no(r.error);
       r.readAsDataURL(f);
     });
+    async function toBase64(f) {
+      try {
+        const bytes = new Uint8Array(await f.arrayBuffer());
+        let bin = '';
+        for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+        return btoa(bin);
+      } catch (first) {
+        try {
+          return await fromReader(f);
+        } catch (second) {
+          const why = (second && second.name) || (first && first.name) || '';
+          throw new Error(`Điện thoại/trình duyệt không mở được tệp "${f.name}"${why ? ' (' + why + ')' : ''}. Thường do tệp chưa tải về máy (iCloud, Google Drive, Zalo) hoặc đã bị di chuyển. Hãy lưu tệp vào máy, bấm chọn lại; nếu vẫn lỗi, gửi tệp về máy tính rồi tải lên từ máy tính.`);
+        }
+      }
+    }
 
     async function uploadContract(f) {
       if (!/\.(pdf|docx?)$/i.test(f.name)) return toast('Chỉ nhận tệp PDF hoặc Word (.pdf, .docx, .doc).', 'bad');
@@ -157,6 +173,7 @@
         reading = false;
         if (!body.isConnected) return;
         draw();
+        if (res.readError) toast(res.readError, 'bad');
         review(Contract.parseContract(res.text, data.boats), res.text);
       } catch (e) {
         reading = false;
