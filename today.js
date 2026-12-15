@@ -12,7 +12,6 @@
     ['group', 'Tên đoàn', 'text', 'wide'],
     ['arrival', 'Giờ vào cảng', 'time'], ['departure', 'Giờ rời cảng', 'time'],
     ['route', 'Tuyến hành trình', 'text', 'wide'],
-    ['guests', 'Số khách đăng ký', 'number', '', 'Gồm cả trẻ em'], ['children', 'Trong đó trẻ em', 'number', '', 'Vé bằng 80% người lớn'],
     ['ticketGuests', 'Người lớn tính vé', 'number', '', 'Bỏ trống = khách trừ trẻ em'],
     ['ticketPrice', 'Đơn giá vé người lớn', 'number'], ['kayaks', 'Số kayak', 'number'],
     ['kayakPrice', 'Đơn giá kayak', 'number'], ['water', 'Tiền bình nước', 'number'],
@@ -190,8 +189,8 @@
     }
     const missing = missingRoles(v);
     card.append(
-      field('Số khách đăng ký', textInput(b, ctx, 'guests', 'number', b.id + '.guests', 'guests' + (v.guests === '' ? ' missing' : ''))),
-      field('Trong đó trẻ em', textInput(b, ctx, 'children', 'number', b.id + '.children', 'children')),
+      field('Số khách đăng ký (gồm cả trẻ em)', textInput(b, ctx, 'guests', 'number', b.id + '.guests', 'guests' + (v.guests === '' ? ' missing' : ''))),
+      field('Trong đó trẻ em (vé bằng 80% người lớn)', textInput(b, ctx, 'children', 'number', b.id + '.children', 'children')),
       h('small', null, `${v.crew.filter((m) => ctx.crewById[m.id]).length} thuyền viên`),
       h('small.bad', null, missing.length ? 'Thiếu ' + missing.join(', ').toLowerCase() : ''),
       Roster.statusBadge(date, b.id) || '');
@@ -336,7 +335,7 @@
       h('div.card-head', null, h('h2', null, `3. Vận hành và tiền vé — ${b.name}`)),
       h('div.ops', null,
         OPS.map(([name, label, type, cls, hint]) => h('label.field', { class: cls || '' }, h('span', null, label),
-          textInput(b, ctx, name, type, `${b.id}.ops.${name}`, name === 'guests' && v.guests === '' ? 'missing' : ''), hint ? h('small', null, hint) : null)),
+          textInput(b, ctx, name, type, `${b.id}.ops.${name}`, ''), hint ? h('small', null, hint) : null)),
         h('div.field.total', null, h('span', null, 'Tổng dự kiến'), h('output', { 'data-total': b.id }, money(total(v))))),
       ticketLine(v));
   }
