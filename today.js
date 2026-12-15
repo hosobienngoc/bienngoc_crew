@@ -8,14 +8,11 @@
   let active = '';
   const addRole = {};
 
+  /* Phần chung của chuyến; phần tính vé nằm ở opsPanel theo đúng thứ tự nhập. */
   const OPS = [
     ['group', 'Tên đoàn', 'text', 'wide'],
     ['arrival', 'Giờ vào cảng', 'time'], ['departure', 'Giờ rời cảng', 'time'],
     ['route', 'Tuyến hành trình', 'text', 'wide'],
-    ['ticketGuests', 'Người lớn tính vé', 'number', '', 'Bỏ trống = khách trừ trẻ em'],
-    ['ticketPrice', 'Đơn giá vé người lớn', 'number'], ['kayaks', 'Số kayak', 'number'],
-    ['kayakPrice', 'Đơn giá kayak', 'number'], ['water', 'Tiền bình nước', 'number'],
-    ['change', 'Tiền thừa', 'number'],
   ];
   const num = (x) => Number(x) || 0;
   const money = (x) => x.toLocaleString('vi-VN');
@@ -189,8 +186,7 @@
     }
     const missing = missingRoles(v);
     card.append(
-      field('Số khách đăng ký (gồm cả trẻ em)', textInput(b, ctx, 'guests', 'number', b.id + '.guests', 'guests' + (v.guests === '' ? ' missing' : ''))),
-      field('Trong đó trẻ em (vé bằng 80% người lớn)', textInput(b, ctx, 'children', 'number', b.id + '.children', 'children')),
+      h('small', null, v.guests === '' ? 'Chưa nhập tổng số người (ở mục Vận hành và tính vé)' : `${num(v.guests)} người`),
       h('small', null, `${v.crew.filter((m) => ctx.crewById[m.id]).length} thuyền viên`),
       h('small.bad', null, missing.length ? 'Thiếu ' + missing.join(', ').toLowerCase() : ''),
       Roster.statusBadge(date, b.id) || '');
@@ -331,12 +327,26 @@
 
   function opsPanel(b, ctx) {
     const v = ctx.trip.boats[b.id];
+    const t = C.tickets(v);
+    const input = (name, type, cls) => textInput(b, ctx, name, type, `${b.id}.ops.${name}`, cls || '');
+    const lf = (label, el, hint, cls) => h('label.field', { class: cls || '' }, h('span', null, label), el, hint ? h('small', null, hint) : null);
+    const adults = input('ticketGuests', 'number');
+    if (v.ticketGuests === '' || v.ticketGuests == null) adults.placeholder = v.guests === '' ? '' : String(t.adults);
     return h('section.card.ops-panel', null,
-      h('div.card-head', null, h('h2', null, `3. Vận hành và tiền vé — ${b.name}`)),
-      h('div.ops', null,
-        OPS.map(([name, label, type, cls, hint]) => h('label.field', { class: cls || '' }, h('span', null, label),
-          textInput(b, ctx, name, type, `${b.id}.ops.${name}`, ''), hint ? h('small', null, hint) : null)),
-        h('div.field.total', null, h('span', null, 'Tổng dự kiến'), h('output', { 'data-total': b.id }, money(total(v))))),
+      h('div.card-head', null, h('h2', null, `3. Vận hành và tính vé — ${b.name}`)),
+      h('div.ops', null, OPS.map(([name, label, type, cls]) => lf(label, input(name, type), null, cls))),
+      h('h3.ops-title', null, 'Tính vé'),
+      h('div.ops.tickets', null,
+        lf('Tổng số người', input('guests', 'number', v.guests === '' ? 'missing' : ''), 'Gồm người lớn, trẻ em và hướng dẫn'),
+        lf('Số người lớn tính vé', adults, v.ticketGuests === '' ? 'Bỏ trống = tổng số người trừ trẻ em' : null),
+        lf('Giá vé người lớn', input('ticketPrice', 'number')),
+        lf('Số trẻ em tính vé', input('children', 'number')),
+        h('div.field', null, h('span', null, 'Giá vé trẻ em (80% giá người lớn)'), h('output', { 'data-child-price': b.id }, money(t.childPrice))),
+        lf('Số kayak', input('kayaks', 'number')),
+        lf('Giá kayak', input('kayakPrice', 'number')),
+        lf('Bình nước', input('water', 'number')),
+        lf('Tiền thừa', input('change', 'number')),
+        h('div.field.total.wide', null, h('span', null, 'Tổng tiền'), h('output', { 'data-total': b.id }, money(total(v))))),
       ticketLine(v));
   }
 })();

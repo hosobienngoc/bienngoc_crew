@@ -411,3 +411,6 @@ main>.toolbar,main>.plan-bar,main>.roster-bar{margin-bottom:0}
 .dash-cols{gap:12px}.dash-cols>.card{margin-bottom:0}
 .card>.card-head+*{margin-top:0}
 .tiles{margin-bottom:0}
+
+.ops-title{margin:14px 0 8px;color:var(--brand);font-size:14px}.ops.tickets .total{grid-column:1/-1}.ops.tickets .total output{font-size:30px;min-height:60px;display:flex;align-items:center;justify-content:flex-end;padding:8px 16px}.ops .wide{grid-column:1/-1}
+@media (min-width:900px){.ops.tickets{grid-template-columns:repeat(3,minmax(0,1fr))}}
