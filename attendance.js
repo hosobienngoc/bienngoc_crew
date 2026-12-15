@@ -222,6 +222,8 @@
     return Object.values(byId);
   }
 
+  const dayList = (d) => d.map((x) => Number(x.k.slice(8))).sort((a, b) => a - b).join(', ');
+
   function rolesView(root, data, keys, people, boatName) {
     const stats = roleStats(data, keys, people);
     const roles = [...C.REPORT_ROLES];
@@ -238,16 +240,16 @@
       const odd = other(r);
       body.push(h('tr', { 'data-role-person': r.p.id, tabindex: 0, class: openRole === r.p.id ? 'open' : '', onclick: () => { openRole = openRole === r.p.id ? '' : r.p.id; App.render(); } },
         h('td.stt', null, String(i + 1)), h('td', null, h('strong', null, r.p.name)), h('td', null, boatName(r.p.boatId) || '—'), h('td', null, main(r.p)),
-        shown.map((role) => h('td.num', { class: role === main(r.p) ? 'mainrole' : '' }, r.days[role] ? String(r.days[role].length) : '')),
+        shown.map((role) => h('td.num', { class: role === main(r.p) ? 'mainrole' : '' }, r.days[role] ? [h('b', null, String(r.days[role].length)), h('small.daylist', null, dayList(r.days[role]))] : '')),
         h('td.num', null, h('b', null, r.total || '')), h('td.num', { class: odd ? 'warnnum' : '' }, odd ? String(odd) : '')));
       if (openRole === r.p.id) {
-        const lines = Object.entries(r.days).sort((a, b) => b[1].length - a[1].length).map(([role, d]) => h('div', null, h('b', null, role + ': '), d.map((x) => Number(x.k.slice(8)) + (x.boat !== r.p.boatId ? ' (' + boatName(x.boat) + ')' : '')).join(', ')));
+        const lines = Object.entries(r.days).sort((a, b) => b[1].length - a[1].length).map(([role, d]) => h('div', null, h('b', null, role + ': '), d.slice().sort((a, b) => a.k.localeCompare(b.k)).map((x) => Number(x.k.slice(8)) + (x.boat !== r.p.boatId ? ' (' + boatName(x.boat) + ')' : '')).join(', ')));
         body.push(h('tr.role-detail', null, h('td', { colspan: head.length }, lines.length ? lines : h('span.muted', null, 'Chưa đi tàu ngày nào trong tháng.'))));
       }
     });
     body.push(h('tr.totals', null, h('td', { colspan: 4 }, h('b', null, 'Cộng')), shown.map((role) => h('td.num', null, h('b', null, sum(role)))), h('td.num', null, h('b', null, stats.reduce((n, r) => n + r.total, 0))), h('td.num', null, h('b', null, stats.reduce((n, r) => n + other(r), 0)))));
     root.append(h('div.scroll-x', null, h('table.list.role-stats', { id: 'roleStats' }, h('thead', null, h('tr', null, head.map((x) => h('th', null, x)))), h('tbody', null, body))));
-    rolesView.rows = [head, ...stats.map((r, i) => [i + 1, r.p.name, boatName(r.p.boatId), main(r.p), ...shown.map((role) => (r.days[role] ? r.days[role].length : '')), r.total, other(r) || ''])];
+    rolesView.rows = [head, ...stats.map((r, i) => [i + 1, r.p.name, boatName(r.p.boatId), main(r.p), ...shown.map((role) => (r.days[role] ? `${r.days[role].length} (ngày ${dayList(r.days[role])})` : '')), r.total, other(r) || ''])];
   }
 
   /* Chi tiết một ô công: chỉ hiện khi bấm vào ô, để không phải đọc cả danh sách. */
