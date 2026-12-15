@@ -85,7 +85,7 @@
     root.append(h('h3.section', null, 'Hôm nay'));
     root.append(h('div.tiles', null,
       tile('boats', day ? `${day.running.length}/${data.boats.length}` : '—', 'Tàu chạy', state, !day || !day.trip.locked ? 'warn' : 'ok', openDay(today)),
-      tile('guests', day ? fmt(day.guests) : '—', 'Khách đăng ký', day ? 'Tổng dự kiến ' + fmt(day.total) : '', '', openDay(today)),
+      tile('guests', day ? fmt(day.guests) : '—', 'Khách đăng ký', '', '', openDay(today)),
       tile('rosters', `${photos.length}/${sailing.length}`, 'Ảnh danh bạ đã gửi', waiting.length ? `${waiting.length} ảnh chờ duyệt` : '', waiting.length ? 'warn' : '', openDay(today, photos[0]?.b.id)),
       tile('crew', day ? day.crew.size : '—', 'Thuyền viên đi tàu', `trên ${working.length} người đang làm việc`, '', openDay(today)),
       tile('leave', onLeave.length, 'Đang nghỉ', 'theo báo nghỉ đã duyệt', '', () => App.go('leave')),
@@ -158,7 +158,6 @@
       tile('monthDays', locked.length, 'Ngày đã chốt', `trên ${Number(today.slice(8))} ngày đã qua`),
       tile('monthRuns', fmt(sum('runs')), 'Lượt tàu chạy', ''),
       tile('monthGuests', fmt(sum('guests')), 'Khách đăng ký', ''),
-      tile('monthTotal', fmt(sum('total')), 'Tổng dự kiến', ''),
       tile('overP', over.length, `Vượt ${limit} ngày P`, over.length ? names(over) : '', over.length ? 'warn' : '', () => App.go('attendance'))));
     const cols2 = h('div.dash-cols');
     root.append(cols2);
