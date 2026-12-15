@@ -27,7 +27,7 @@
   /* Nút chọn / chụp ảnh. */
   function uploadButton(date, boatId, label, cls) {
     return h('label.filebtn', { class: cls || '' }, label, h('input', {
-      type: 'file', accept: 'image/*', 'data-roster': boatId, 'data-date': date,
+      type: 'file', accept: UI.IMAGE_ACCEPT, 'data-roster': boatId, 'data-date': date,
       onchange: async (e) => {
         const file = e.target.files[0];
         e.target.value = '';

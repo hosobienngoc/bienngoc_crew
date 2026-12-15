@@ -134,12 +134,12 @@
       if (edit) {
         const side = select({ 'aria-label': 'Mặt ảnh' }, [['MAT_TRUOC', 'Mặt trước'], ['MAT_SAU', 'Mặt sau'], ['BO_SUNG', 'Bổ sung']], 'MAT_TRUOC');
         const ocr = h('input', { type: 'checkbox', checked: true });
-        const file = h('input', { type: 'file', accept: 'image/*', hidden: true, 'data-upload': c.id, onchange: async (e) => {
+        const file = h('input', { type: 'file', accept: UI.IMAGE_ACCEPT, hidden: true, 'data-upload': c.id, onchange: async (e) => {
           const f = e.target.files[0];
           e.target.value = '';
           if (!f) return;
           try {
-            const img = await shrink(f);
+            const img = await UI.readImage(f, MAX_SIDE);
             if (!(await save(false))) return;
             ocrTarget = c.id;
             await Store.change({ type: 'image.upload', personId: p.id, certId: c.id, side: side.value, mimeType: img.mimeType, base64: img.base64, readOCR: ocr.checked });
@@ -248,21 +248,5 @@
     close = modal(existing ? p.name : 'Thêm thuyền viên', body,
       (done) => [button(edit ? 'Huỷ' : 'Đóng', done), edit ? button('Lưu hồ sơ', () => save(true), 'primary', { id: 'saveCrew' }) : null],
       { wide: true, onClose: () => (Views.onImage = null) });
-  }
-
-  /* Thu nhỏ ảnh trước khi gửi để tiết kiệm dung lượng. */
-  async function shrink(file) {
-    if (!/^image\//.test(file.type)) throw Error('Hãy chọn tệp ảnh.');
-    const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' }).catch(() => {
-      throw Error('Không đọc được ảnh này. Hãy dùng ảnh JPG hoặc PNG.');
-    });
-    const k = Math.min(1, MAX_SIDE / Math.max(bmp.width, bmp.height));
-    const canvas = h('canvas', { width: Math.round(bmp.width * k), height: Math.round(bmp.height * k) });
-    const ctx = canvas.getContext('2d');
-    ctx.fillStyle = '#fff';
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.drawImage(bmp, 0, 0, canvas.width, canvas.height);
-    const url = canvas.toDataURL('image/jpeg', 0.85);
-    return { mimeType: 'image/jpeg', base64: url.slice(url.indexOf(',') + 1) };
   }
 })();
