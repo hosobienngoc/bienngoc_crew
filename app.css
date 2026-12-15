@@ -398,3 +398,5 @@ td.stt{width:44px;text-align:center;color:var(--muted)}
 .dash-cols{align-items:stretch}.dash-cols>.card{height:100%;margin-bottom:0}
 
 .cell-detail{margin:10px 0;padding:10px 14px}.cell-detail h3{margin:0;font-size:15px}.cell-info{margin:6px 0 0;display:grid;gap:4px}.cell-info div{display:flex;gap:10px}.cell-info dt{color:var(--muted);width:86px;flex:none}.cell-info dd{margin:0;overflow-wrap:anywhere}
+
+.att-mode{display:flex;gap:6px;margin:0 0 10px}table.role-stats td.num,table.role-stats th{text-align:center}table.role-stats td.mainrole{font-weight:700;background:#f4eef0}table.role-stats td.warnnum{color:var(--bad,#b3261e);font-weight:700}table.role-stats tr[data-role-person]{cursor:pointer}table.role-stats tr.role-detail td{background:#faf7f7;padding:8px 14px;line-height:1.6;text-align:left}table.role-stats tr.totals td{border-top:2px solid var(--line);background:#f7f2f3}

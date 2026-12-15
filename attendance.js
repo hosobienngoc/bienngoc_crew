@@ -4,7 +4,8 @@
   const { h, select, field, button, toast, download, modal } = UI;
   const C = Core;
   const S = Store.state;
-  const filter = { month: '', boat: '', q: '', person: '', one: '' };
+  const filter = { month: '', boat: '', q: '', person: '', one: '', mode: 'cells' };
+  let openRole = '';
   let selected = new Set();
   let anchor = null;
 
@@ -31,6 +32,13 @@
     const scope = C.sortPeople(data.crew.filter((p) =>
       (!filter.boat || p.boatId === filter.boat) && (C.isWorking(p) || keys.some((k) => C.attendanceCode(index, k, p)))), data.boats);
     if (filter.one && !scope.some((p) => p.id === filter.one)) filter.one = '';
+    const exportRoles = async () => {
+      try {
+        download(await Excel.roles(rolesView.rows || []), `Thong_ke_vi_tri_${filter.month.replace('-', '_')}.xlsx`);
+      } catch (e) {
+        toast('Không xuất được: ' + e.message, 'bad');
+      }
+    };
     const people = scope.filter((p) => (filter.one ? p.id === filter.one : !q || p.name.toLocaleLowerCase('vi').includes(q)));
     const boatName = (id) => data.boats.find((b) => b.id === id)?.name || '';
     const limit = data.settings.find((s) => s.id === 'quota:' + filter.month)?.value ?? C.P_LIMIT_DEFAULT;
@@ -51,6 +59,9 @@
       selected.clear();
       App.render();
     };
+    const modeBar = h('div.seg.att-mode', { role: 'tablist' },
+      button('Bảng công', () => { filter.mode = 'cells'; App.render(); }, filter.mode === 'cells' ? 'primary' : '', { id: 'attModeCells' }),
+      button('Thống kê vị trí', () => { filter.mode = 'roles'; filter.one = ''; selected.clear(); App.render(); }, filter.mode === 'roles' ? 'primary' : '', { id: 'attModeRoles' }));
     const toolbar = h('div.toolbar.att-tools', null,
       button('‹', () => shift(-1), '', { 'aria-label': 'Tháng trước' }),
       h('input', { type: 'month', 'data-k': 'att.month', id: 'attMonth', 'aria-label': 'Tháng', value: filter.month, onchange: (e) => e.target.value && setMonth(e.target.value) }),
@@ -59,6 +70,7 @@
       select({ 'data-k': 'att.one', id: 'attPerson', 'aria-label': 'Xem theo cá nhân', onchange: (e) => view(e.target.value) }, [['', 'Tất cả thuyền viên'], ...scope.map((p) => [p.id, `${p.name} · ${boatName(p.boatId) || 'Chưa phân tàu'}`])], filter.one),
       filter.one ? button('← Xem tất cả', () => view(''), '', { id: 'attAll' }) : h('input', { type: 'search', 'data-k': 'att.q', placeholder: 'Tìm tên…', value: filter.q, onchange: (e) => { filter.q = e.target.value; App.render(); } }),
       staff ? null : button('Xuất Excel', async () => {
+        if (filter.mode === 'roles') return exportRoles();
         try {
           const name = filter.one && people[0] ? '_' + people[0].name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').replace(/[^A-Za-z0-9]+/g, '_') : '';
           download(await Excel.attendance(data, keys, people), `Bang_cong_${filter.month.replace('-', '_')}${name}.xlsx`);
@@ -66,7 +78,9 @@
           toast('Không xuất được: ' + e.message, 'bad');
         }
       }, 'primary', { id: 'attExport' }));
-    root.append(toolbar, UI.kindNote('real', 'Bảng công: ngày đã chốt, báo nghỉ đã duyệt và công sửa tay. Không lấy từ lịch nghỉ dự kiến.'));
+    root.append(modeBar, toolbar);
+    if (filter.mode === 'roles') { rolesView(root, data, keys, people, boatName); return; }
+    root.append(UI.kindNote('real', 'Bảng công: ngày đã chốt, báo nghỉ đã duyệt và công sửa tay. Không lấy từ lịch nghỉ dự kiến.'));
 
     if (S.from && filter.month + '-01' < S.from) root.append(h('p.note.warn', null, 'Tháng này chưa được tải đủ. Kết nối mạng rồi chọn lại.'));
     const drafts = data.trips.filter((t) => t.id.startsWith(filter.month) && !t.locked && t.id <= today).map((t) => Number(t.id.slice(8))).sort((a, b) => a - b);
@@ -188,6 +202,54 @@
   const isPhone = () => S.user.role === 'staff' || matchMedia('(max-width: 700px)').matches;
 
   /* Chú thích ký hiệu: các ký hiệu đang có trong tháng, mở ra xem toàn bộ. */
+  /* Thống kê vị trí: mỗi người đã đảm nhiệm vị trí nào, bao nhiêu ngày (chỉ ngày đã chốt). */
+  function roleStats(data, keys, people) {
+    const first = keys[0];
+    const last = keys[keys.length - 1];
+    const trips = data.trips.filter((t) => t.locked && t.id >= first && t.id <= last);
+    const byId = Object.fromEntries(people.map((p) => [p.id, { p, days: {}, total: 0 }]));
+    for (const t of trips) {
+      for (const bid of t.selected) {
+        for (const m of (t.boats[bid] || { crew: [] }).crew) {
+          const r = byId[m.id];
+          if (!r) continue;
+          const role = C.normRole ? C.normRole(m.role) : m.role;
+          (r.days[role || 'Khác'] = r.days[role || 'Khác'] || []).push({ k: t.id, boat: bid });
+          r.total++;
+        }
+      }
+    }
+    return Object.values(byId);
+  }
+
+  function rolesView(root, data, keys, people, boatName) {
+    const stats = roleStats(data, keys, people);
+    const roles = [...C.REPORT_ROLES];
+    for (const r of stats) for (const k of Object.keys(r.days)) if (!roles.includes(k)) roles.push(k);
+    const shown = roles.filter((role) => stats.some((r) => r.days[role]));
+    const main = (p) => C.primaryRole(p) || '—';
+    const other = (r) => Object.entries(r.days).filter(([role]) => role !== main(r.p)).reduce((n, [, d]) => n + d.length, 0);
+    root.append(UI.kindNote('real', 'Thống kê vị trí: số ngày mỗi người thực tế đứng ở từng vị trí trong danh sách chạy tàu đã chốt của tháng. Bấm một người để xem từng ngày.'));
+    if (!stats.length) { root.append(h('p.note', null, 'Không có thuyền viên phù hợp.')); return; }
+    const sum = (role) => stats.reduce((n, r) => n + (r.days[role] ? r.days[role].length : 0), 0);
+    const head = ['STT', 'Thuyền viên', 'Tàu', 'Chức vụ chính', ...shown, 'Tổng ngày', 'Khác chức vụ chính'];
+    const body = [];
+    stats.forEach((r, i) => {
+      const odd = other(r);
+      body.push(h('tr', { 'data-role-person': r.p.id, tabindex: 0, class: openRole === r.p.id ? 'open' : '', onclick: () => { openRole = openRole === r.p.id ? '' : r.p.id; App.render(); } },
+        h('td.stt', null, String(i + 1)), h('td', null, h('strong', null, r.p.name)), h('td', null, boatName(r.p.boatId) || '—'), h('td', null, main(r.p)),
+        shown.map((role) => h('td.num', { class: role === main(r.p) ? 'mainrole' : '' }, r.days[role] ? String(r.days[role].length) : '')),
+        h('td.num', null, h('b', null, r.total || '')), h('td.num', { class: odd ? 'warnnum' : '' }, odd ? String(odd) : '')));
+      if (openRole === r.p.id) {
+        const lines = Object.entries(r.days).sort((a, b) => b[1].length - a[1].length).map(([role, d]) => h('div', null, h('b', null, role + ': '), d.map((x) => Number(x.k.slice(8)) + (x.boat !== r.p.boatId ? ' (' + boatName(x.boat) + ')' : '')).join(', ')));
+        body.push(h('tr.role-detail', null, h('td', { colspan: head.length }, lines.length ? lines : h('span.muted', null, 'Chưa đi tàu ngày nào trong tháng.'))));
+      }
+    });
+    body.push(h('tr.totals', null, h('td', { colspan: 4 }, h('b', null, 'Cộng')), shown.map((role) => h('td.num', null, h('b', null, sum(role)))), h('td.num', null, h('b', null, stats.reduce((n, r) => n + r.total, 0))), h('td.num', null, h('b', null, stats.reduce((n, r) => n + other(r), 0)))));
+    root.append(h('div.scroll-x', null, h('table.list.role-stats', { id: 'roleStats' }, h('thead', null, h('tr', null, head.map((x) => h('th', null, x)))), h('tbody', null, body))));
+    rolesView.rows = [head, ...stats.map((r, i) => [i + 1, r.p.name, boatName(r.p.boatId), main(r.p), ...shown.map((role) => (r.days[role] ? r.days[role].length : '')), r.total, other(r) || ''])];
+  }
+
   /* Chi tiết một ô công: chỉ hiện khi bấm vào ô, để không phải đọc cả danh sách. */
   function cellDetail(p, k, code, index, boatName) {
     const names = Object.fromEntries(C.ATT_CODES);

@@ -447,5 +447,9 @@
     ]);
   }
 
-  self.Excel = { daily, attendance, directory, plan };
+  function roles(rows) {
+    return workbook([{ name: 'Thong ke vi tri', rows, widths: [6, 26, 24, 18] }]);
+  }
+
+  self.Excel = { daily, attendance, directory, plan, roles };
 })();
