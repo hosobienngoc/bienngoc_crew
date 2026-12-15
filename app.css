@@ -182,7 +182,7 @@ table.stat td+td,table.stat th+th{text-align:right}
 .chart-wrap{overflow-x:auto}
 svg.chart{display:block;width:100%;min-width:460px;height:auto}
 svg.chart .bar{fill:var(--brand)}svg.chart text{font-size:9px;text-anchor:middle;fill:var(--muted)}svg.chart text.value{fill:var(--text);font-weight:600}
-@media (max-width:1000px){.dash-cols{grid-template-columns:minmax(0,1fr)}.dash-cols{gap:0}}
+@media (max-width:1000px){.dash-cols{grid-template-columns:minmax(0,1fr)}}
 .filebtn{display:inline-flex;align-items:center;justify-content:center;min-height:38px;padding:6px 14px;border:1px solid var(--line);border-radius:8px;background:#fff;cursor:pointer;position:relative;overflow:hidden}
 .filebtn.primary{background:var(--brand);border-color:var(--brand);color:#fff}
 .filebtn input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;height:100%;min-height:0;padding:0}
@@ -401,3 +401,13 @@ td.stt{width:44px;text-align:center;color:var(--muted)}
 
 .att-mode{display:flex;gap:6px;margin:0 0 10px}table.role-stats td.num,table.role-stats th{text-align:center}table.role-stats td.mainrole{font-weight:700;background:#f4eef0}table.role-stats td.warnnum{color:var(--bad,#b3261e);font-weight:700}table.role-stats tr[data-role-person]{cursor:pointer}table.role-stats tr.role-detail td{background:#faf7f7;padding:8px 14px;line-height:1.6;text-align:left}table.role-stats tr.totals td{border-top:2px solid var(--line);background:#f7f2f3}
 table.role-stats td.num{vertical-align:top;min-width:70px}table.role-stats .daylist{display:block;font-weight:400;color:var(--muted);font-size:11px;line-height:1.3;margin-top:2px;overflow-wrap:anywhere}
+
+/* Nhịp khoảng cách chung: mọi khối ở cấp trang cách nhau đúng 12px; tiêu đề nhóm gần khối bên dưới hơn khối phía trên. */
+main{display:flex;flex-direction:column;gap:12px}
+main>*{margin-top:0;margin-bottom:0}
+main>h3.section{margin-top:10px;margin-bottom:-4px}
+main>.hello{margin-bottom:-2px}
+main>.toolbar,main>.plan-bar,main>.roster-bar{margin-bottom:0}
+.dash-cols{gap:12px}.dash-cols>.card{margin-bottom:0}
+.card>.card-head+*{margin-top:0}
+.tiles{margin-bottom:0}
