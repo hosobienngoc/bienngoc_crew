@@ -384,3 +384,10 @@ table.plan tfoot td,table.plan tfoot th{font-weight:700;background:#fbf7f7}
 .pday.soon{background:#1d5a96;color:#fff}
 .pday.past{border-color:#c3ced9;color:#7b8794}
 .plan-key{margin:10px 0 0;font-size:12px}
+
+/* ---------- Hợp đồng ---------- */
+.contracts ul{list-style:none;margin:0 0 6px;padding:0}
+.contracts li{display:flex;gap:6px;align-items:center;padding:4px 0;border-bottom:1px solid var(--line)}
+.contracts li .grow{min-width:0;flex:1;overflow-wrap:anywhere}.contracts li small{display:block;color:var(--muted)}
+table.review-doc td{vertical-align:middle;text-align:left!important;overflow-wrap:anywhere}table.review-doc th{text-align:left!important}
+pre.doc-text{white-space:pre-wrap;max-height:240px;overflow:auto;font-size:12px;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px}

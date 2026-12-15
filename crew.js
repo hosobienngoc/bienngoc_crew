@@ -65,6 +65,8 @@
     p.certificates = p.certificates || [];
     let dirty = false;
     let ocrTarget = null;
+    let reading = false; // đang tải và đọc hợp đồng
+    let openWork = false; // mở sẵn mục Việc làm và hợp đồng sau khi điền
 
     const bind = (obj, key, attrs) => h('input', Object.assign({ value: obj[key] || '', disabled: !edit, oninput: (e) => { obj[key] = e.target.value; dirty = true; } }, attrs));
     const sel = (obj, key, options, label) => select({ disabled: !edit, 'aria-label': label, onchange: (e) => { obj[key] = e.target.value; dirty = true; } }, options, obj[key] || '');
@@ -81,6 +83,7 @@
 
       const certs = p.certificates.map((c, i) => certBlock(c, i));
       body.replaceChildren(
+        contractBox(),
         h('div.grid3', null,
           field('Họ và tên *', bind(p, 'name', { id: 'fName' })),
           field('Chức vụ *', select({ id: 'fRole', disabled: !edit, onchange: (e) => { p.primaryRole = e.target.value; p.concurrentRoles = p.concurrentRoles.filter((r) => r !== p.primaryRole); dirty = true; draw(); } }, [['', '— Chọn —'], ...C.REPORT_ROLES.map((r) => [r, r])], p.primaryRole)),
@@ -100,7 +103,7 @@
             draw();
           }, '', { id: 'addCert' }) : null,
           existing ? looseImages() : null),
-        h('details', null, h('summary', null, 'Việc làm và hợp đồng'), h('div.grid3', null,
+        h('details', { open: openWork, ontoggle: (e) => (openWork = e.target.open) }, h('summary', null, 'Việc làm và hợp đồng'), h('div.grid3', null,
           field('Trạng thái', sel(p, 'employmentStatus', Object.entries(C.EMPLOYMENT), 'Trạng thái')),
           field('Vị trí theo hợp đồng', sel(p, 'department', [['', '—'], ...C.DEPARTMENTS.map((r) => [r, r])], 'Vị trí theo hợp đồng')),
           field('Ngày bắt đầu làm', bind(p, 'hireDate', { type: 'date' })),
@@ -112,6 +115,117 @@
           field('Hết hạn hợp đồng', bind(p, 'contractEnd', { type: 'date' })),
           field('Ghi chú', h('textarea', { rows: 2, disabled: !edit, value: p.employmentNotes || '', oninput: (e) => { p.employmentNotes = e.target.value; dirty = true; } })))));
     };
+
+    /* ---------- Tệp hợp đồng lao động ---------- */
+    function contractBox() {
+      const list = (S.view.contracts || []).filter((x) => x.personId === p.id).sort((a, b) => String(b.uploadedAt).localeCompare(String(a.uploadedAt)));
+      if (!edit && !list.length) return h('span');
+      const file = h('input', { type: 'file', accept: '.pdf,.doc,.docx,application/pdf', hidden: true, id: 'contractFile', onchange: (e) => {
+        const f = e.target.files[0];
+        e.target.value = '';
+        if (f) uploadContract(f);
+      } });
+      return h('fieldset.contracts', null, h('legend', null, 'Tệp hợp đồng lao động'),
+        list.length ? h('ul', null, list.map((x) => h('li', { 'data-contract': x.id },
+          h('span.grow', null, h('strong', null, x.fileName), h('small', null, `Tải lên ${new Date(x.uploadedAt).toLocaleDateString('vi-VN')} bởi ${x.by}`)),
+          button('Tải về', () => getContract(x), 'ghost'),
+          edit ? button('Xoá', () => deleteContract(x), 'ghost danger') : null))) : null,
+        edit ? h('div.toolbar', null,
+          button(reading ? 'Đang đọc hợp đồng…' : '📄 Tải hợp đồng lên và tự điền', () => file.click(), '', { id: 'contractUpload', disabled: reading }), file,
+          h('small.muted', null, 'PDF hoặc Word, tối đa 10 MB. Cần có mạng.')) : null);
+    }
+
+    const oldServer = (e) => (e.code === 'BAD' ? 'Máy chủ Apps Script chưa được cập nhật lên bản 1.11 nên chưa nhận hợp đồng.' : e.message);
+    const toBase64 = (f) => new Promise((ok, no) => {
+      const r = new FileReader();
+      r.onload = () => ok(String(r.result).slice(String(r.result).indexOf(',') + 1));
+      r.onerror = () => no(new Error('Không đọc được tệp.'));
+      r.readAsDataURL(f);
+    });
+
+    async function uploadContract(f) {
+      if (!/\.(pdf|docx?)$/i.test(f.name)) return toast('Chỉ nhận tệp PDF hoặc Word (.pdf, .docx, .doc).', 'bad');
+      if (f.size > 10 * 1024 * 1024) return toast('Tệp vượt quá 10 MB.', 'bad');
+      if (!navigator.onLine) return toast('Cần có mạng để tải hợp đồng lên.', 'bad');
+      reading = true;
+      draw();
+      try {
+        const res = await Store.call('contract.upload', { personId: p.id, personName: p.name, fileName: f.name, base64: await toBase64(f) });
+        await Store.sync();
+        reading = false;
+        if (!body.isConnected) return;
+        draw();
+        review(Contract.parseContract(res.text, data.boats), res.text);
+      } catch (e) {
+        reading = false;
+        draw();
+        toast(oldServer(e), 'bad');
+      }
+    }
+
+    /* Cho xem lại trước khi điền, để không ghi đè nhầm thông tin đang đúng. */
+    function review(found, text) {
+      const boat = (v) => data.boats.find((b) => b.id === v)?.name || v;
+      const date = (v) => (v ? C.viDate(v) : '');
+      const types = { fixed: 'Có thời hạn', indefinite: 'Không xác định thời hạn', probation: 'Thử việc', seasonal: 'Thời vụ' };
+      const FIELDS = [['name', 'Họ và tên'], ['dob', 'Ngày sinh'], ['doc', 'Số CCCD'], ['gender', 'Giới tính'], ['nationality', 'Quốc tịch'], ['birthplace', 'Nơi sinh'], ['phone', 'Điện thoại'],
+        ['primaryRole', 'Chức vụ'], ['boatId', 'Tàu mặc định', boat], ['department', 'Vị trí theo hợp đồng'], ['hireDate', 'Ngày bắt đầu làm', date],
+        ['contractType', 'Loại hợp đồng', (v) => types[v] || ''], ['contractNumber', 'Số hợp đồng'], ['contractSigned', 'Ngày ký', date], ['contractStart', 'Bắt đầu hợp đồng', date], ['contractEnd', 'Hết hạn hợp đồng', date]];
+      const values = Object.assign({}, found);
+      if (values.contractType === 'indefinite' && p.contractEnd) values.contractEnd = '';
+      const rows = FIELDS.filter(([k]) => k in values && values[k] !== (p[k] || '')).map(([k, label, show]) => ({ k, label, show: show || ((v) => v), now: p[k] || '' }));
+      const read = text ? h('details', null, h('summary', null, 'Xem chữ máy đọc được'), h('pre.doc-text', null, text)) : null;
+      const found0 = Object.keys(found).length;
+      if (!rows.length) {
+        modal('Đọc hợp đồng', h('div.stack', null,
+          h('p.note', null, found0 ? 'Tệp đã lưu. Thông tin trong hợp đồng khớp với hồ sơ.' : 'Tệp đã lưu nhưng chưa đọc được thông tin. Hãy điền tay.'), read),
+        (close) => [button('Đóng', close, 'primary')], { wide: true });
+        return;
+      }
+      // Ô đang trống và thông tin hợp đồng được chọn sẵn; thông tin cá nhân đã có thì để người dùng quyết định.
+      for (const r of rows) r.on = !r.now || r.k.startsWith('contract');
+      modal('Thông tin đọc được từ hợp đồng', h('div.stack', null,
+        h('p.note', null, 'Đối chiếu với hợp đồng, bỏ chọn dòng sai rồi bấm Điền vào hồ sơ. Sau đó bấm Lưu hồ sơ.'),
+        h('div.table-wrap', null, h('table.stat.review-doc', null,
+          h('thead', null, h('tr', null, ['Điền', 'Ô thông tin', 'Đang có', 'Đọc được'].map((x) => h('th', null, x)))),
+          h('tbody', null, rows.map((r) => h('tr', { 'data-field': r.k },
+            h('td', null, h('input', { type: 'checkbox', checked: r.on, 'aria-label': 'Điền ' + r.label, onchange: (e) => (r.on = e.target.checked) })),
+            h('td', null, r.label),
+            h('td', null, r.now ? r.show(r.now) : '—'),
+            h('td', null, h('strong', null, values[r.k] ? r.show(values[r.k]) : '(để trống)'))))))), read),
+      (close) => [button('Bỏ qua', close), button('Điền vào hồ sơ', () => {
+        for (const r of rows.filter((x) => x.on)) p[r.k] = values[r.k];
+        p.concurrentRoles = p.concurrentRoles.filter((x) => x !== p.primaryRole);
+        dirty = true;
+        openWork = true;
+        close();
+        draw();
+        toast('Đã điền. Kiểm tra lại rồi bấm Lưu hồ sơ.', 'ok');
+      }, 'primary', { id: 'contractApply' })], { wide: true });
+    }
+
+    async function getContract(x) {
+      try {
+        const res = await Store.call('contract.get', { id: x.id });
+        const bytes = Uint8Array.from(atob(res.base64), (c) => c.charCodeAt(0));
+        // Tên không dấu để mọi máy đều giữ đúng tên tệp.
+        const safe = res.fileName.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').replace(/[^A-Za-z0-9 ._-]/g, '_');
+        download(new Blob([bytes], { type: res.mimeType }), safe);
+      } catch (e) {
+        toast(oldServer(e), 'bad');
+      }
+    }
+
+    async function deleteContract(x) {
+      if (!(await confirmBox('Xoá hợp đồng', `Xoá tệp "${x.fileName}"? Tệp chuyển vào thùng rác Drive. Thông tin đã điền trong hồ sơ không đổi.`, 'Xoá'))) return;
+      try {
+        await Store.call('contract.delete', { id: x.id });
+        await Store.sync();
+        draw();
+      } catch (e) {
+        toast(oldServer(e), 'bad');
+      }
+    }
 
     function certBlock(c, i) {
       const queued = S.outbox.filter((o) => o.type === 'image.upload' && o.personId === p.id && o.certId === c.id && o.status !== 'rejected').length;

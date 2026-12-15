@@ -33,7 +33,7 @@
   };
 
   /* ---------- Trạng thái ---------- */
-  const emptyData = () => ({ boats: [], crew: [], trips: [], leaves: [], adjust: [], settings: [], images: [], rosters: [], plans: [] });
+  const emptyData = () => ({ boats: [], crew: [], trips: [], leaves: [], adjust: [], settings: [], images: [], rosters: [], plans: [], contracts: [] });
   const isUpload = (o) => o.type === 'image.upload' || o.type === 'roster.upload';
   const state = {
     user: null, token: '', base: emptyData(), view: emptyData(), rev: -1, stamp: '', from: '',
@@ -202,6 +202,7 @@
     const view = C.clone(state.base);
     view.rosters = view.rosters || [];
     view.plans = view.plans || [];
+    view.contracts = view.contracts || [];
     for (const op of state.outbox) {
       // Bản đang chờ bạn chọn (xung đột) vẫn hiện trên màn hình, để không bị "quay về dữ liệu cũ".
       if (op.status !== 'rejected' && !isUpload(op)) C.applyOp(view, op, state.user);
