@@ -6,6 +6,23 @@
   const S = Store.state;
   const form = { personId: '', from: '', to: '', type: 'PN', note: '', search: '', editing: '' };
   const filter = { month: '', q: '' };
+  const PAGE = 10;
+  const page = { pending: 1, month: 1 };
+
+  /* Cắt danh sách theo trang và dựng thanh chuyển trang. */
+  function paged(list, key) {
+    const pages = Math.max(1, Math.ceil(list.length / PAGE));
+    page[key] = Math.min(Math.max(1, page[key]), pages);
+    const from = (page[key] - 1) * PAGE;
+    const go = (n) => () => { page[key] = n; App.render(); };
+    const bar = list.length <= PAGE ? null : h('div.pager', { 'data-pager': key },
+      h('span.muted', null, `${from + 1}–${Math.min(list.length, from + PAGE)} / ${list.length}`),
+      button('‹ Trước', go(page[key] - 1), '', { disabled: page[key] <= 1, 'data-pg': 'prev' }),
+      h('span.pg-now', null, `Trang ${page[key]}/${pages}`),
+      button('Sau ›', go(page[key] + 1), '', { disabled: page[key] >= pages, 'data-pg': 'next' }));
+    return { items: list.slice(from, from + PAGE), bar };
+  }
+
   let chosen = new Set();
 
   const reset = () => Object.assign(form, { personId: '', from: '', to: '', note: '', search: '', editing: '', type: 'PN' });
@@ -87,14 +104,16 @@
       const box = h('section.card.pending', null, h('h2', null, `Chờ duyệt (${pending.length})`));
       if (App.canEdit()) {
         box.append(h('div.toolbar', null,
-          button('Chọn tất cả', () => { pending.forEach((l) => chosen.add(l.id)); App.render(); }),
+          button(pending.length > PAGE ? `Chọn tất cả ${pending.length}` : 'Chọn tất cả', () => { pending.forEach((l) => chosen.add(l.id)); App.render(); }),
           button(`Duyệt ${chosen.size || ''} đã chọn`, () => {
             const ids = [...chosen];
             chosen.clear();
             Store.change(ids.map((id) => ({ type: 'leave.decide', id, decision: 'approved' })));
           }, 'primary', { disabled: !chosen.size, id: 'approveMany' })));
       }
-      box.append(h('ul.rows', null, pending.map((l) => row(l, crewById, boatName, true))));
+      const pp = paged(pending, 'pending');
+      box.append(h('ul.rows', null, pp.items.map((l) => row(l, crewById, boatName, true))));
+      if (pp.bar) box.append(pp.bar);
       right.append(box);
     }
 
@@ -104,15 +123,17 @@
     const fq = filter.q.trim().toLocaleLowerCase('vi');
     const rows = visible.filter((l) => l.status !== 'pending' && l.from <= last && l.to >= first && (!fq || crewById[l.personId].name.toLocaleLowerCase('vi').includes(fq)))
       .sort((a, b) => b.from.localeCompare(a.from));
-    right.append(h('section.card', null, h('h2', null, `Lịch nghỉ tháng ${m}/${y}`),
+    const mp = paged(rows, 'month');
+    right.append(h('section.card', null, h('h2', null, `Lịch nghỉ tháng ${m}/${y}`, h('span.muted', null, ` (${rows.length})`)),
       h('div.toolbar', null,
         h('input', { type: 'month', 'data-k': 'leave.month', 'aria-label': 'Tháng', value: filter.month, onchange: (e) => {
           filter.month = e.target.value || today.slice(0, 7);
+          page.month = 1;
           if (S.from && filter.month + '-01' < S.from && S.online) Store.sync(filter.month + '-01');
           App.render();
         } }),
-        h('input', { type: 'search', 'data-k': 'leave.q', placeholder: 'Tìm tên…', value: filter.q, onchange: (e) => { filter.q = e.target.value; App.render(); } })),
-      rows.length ? h('ul.rows', null, rows.map((l) => row(l, crewById, boatName, false))) : h('p.muted', null, 'Không có lịch nghỉ.')));
+        h('input', { type: 'search', 'data-k': 'leave.q', placeholder: 'Tìm tên…', value: filter.q, onchange: (e) => { filter.q = e.target.value; page.month = 1; App.render(); } })),
+      rows.length ? h('ul.rows', null, mp.items.map((l) => row(l, crewById, boatName, false))) : h('p.muted', null, 'Không có lịch nghỉ.'), mp.bar));
   };
 
   function row(l, crewById, boatName, isPending) {
