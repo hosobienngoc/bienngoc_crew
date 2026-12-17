@@ -451,5 +451,9 @@
     return workbook([{ name: 'Thong ke vi tri', rows, widths: [6, 26, 24, 18, 22, 22, 22, 22, 22, 22, 22] }]);
   }
 
-  self.Excel = { daily, attendance, directory, plan, roles };
+  function compare(rows) {
+    return workbook([{ name: 'Doi chieu nghi', rows, widths: [6, 26, 18, 14, 16, 16, 24, 24, 24, 20] }]);
+  }
+
+  self.Excel = { daily, attendance, directory, plan, roles, compare };
 })();

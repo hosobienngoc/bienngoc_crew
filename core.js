@@ -505,7 +505,33 @@
     return { plan, max, gaps, missing, over };
   }
 
-  const api = { PLAN_STATUS, PLAN_MAX_DEFAULT, planMax, isCook, planPeople, planCheck, tickets, tripTotal, matchRoster, roleFromText,
+  /*
+   * So ngày nghỉ dự kiến (lịch tàu đăng ký) với ngày nghỉ thực tế (bảng công).
+   * match = dự kiến và đã nghỉ; extra = nghỉ ngoài dự kiến; missed = dự kiến nhưng đã có công làm việc;
+   * pending = dự kiến, ngày đã đến nhưng chưa chốt công; upcoming = dự kiến, chưa đến ngày.
+   */
+  function planCompare(data, index, month, p, today) {
+    const planned = new Set();
+    let status = '';
+    for (const pl of data.plans || []) {
+      if (pl.month !== month || !(pl.days && pl.days[p.id])) continue;
+      pl.days[p.id].forEach((d) => planned.add(d));
+      status = pl.status;
+    }
+    const r = { p, planned: [...planned].sort((a, b) => a - b), status, match: [], extra: [], missed: [], pending: [], upcoming: [] };
+    for (const date of monthDays(month)) {
+      if (!employedOn(p, date)) continue;
+      const d = Number(date.slice(8));
+      const leave = LEAVE_ATT_CODES.includes(attendanceCode(index, date, p));
+      const plan = planned.has(d);
+      if (plan && leave) r.match.push(d);
+      else if (leave) r.extra.push(d);
+      else if (plan) (date > today ? r.upcoming : attendanceCode(index, date, p) ? r.missed : r.pending).push(d);
+    }
+    return r;
+  }
+
+  const api = { planCompare, PLAN_STATUS, PLAN_MAX_DEFAULT, planMax, isCook, planPeople, planCheck, tickets, tripTotal, matchRoster, roleFromText,
     ROLE_NAMES, REPORT_ROLES, BUILTIN_ROLES, applyRoles, DEPARTMENTS, LEAVE_TYPES, ATT_CODES, LEAVE_ATT_CODES, STATUS, EMPLOYMENT, TRIP_DEFAULTS, P_LIMIT_DEFAULT,
     clone, pad, todayISO, addDays, monthDays, viDate, weekday, toISO, daysUntil, normRole, splitRoles, qualifications, primaryRole,
     certFor, memberCert, covers, leaveOn, isWorking, employedOn, isParked, byName, byOrder, newTrip, sortMembers, indexBy, tripIssues,
