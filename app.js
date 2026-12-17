@@ -175,7 +175,7 @@
 
   function accountMenu() {
     modal(S.user.name || S.user.username, h('div.stack', null,
-      h('p.muted', null, `Tài khoản ${S.user.username} · ${C.ROLE_NAMES[S.user.role]} · phiên bản 1.18.0`)),
+      h('p.muted', null, `Tài khoản ${S.user.username} · ${C.ROLE_NAMES[S.user.role]} · phiên bản 1.19.0`)),
     (close) => [
       button('Đổi mật khẩu', () => { close(); changeDialog(); }),
       button('Đăng xuất', async () => {

@@ -5,7 +5,7 @@
   const C = Core;
   const S = Store.state;
   const form = { personId: '', from: '', to: '', type: 'PN', note: '', search: '', editing: '' };
-  const filter = { month: '', q: '' };
+  const filter = { month: '', q: '', view: '', day: '' };
   const PAGE = 10;
   const page = { pending: 1, month: 1 };
 
@@ -121,18 +121,66 @@
     const first = filter.month + '-01';
     const last = C.monthDays(filter.month).pop();
     const fq = filter.q.trim().toLocaleLowerCase('vi');
-    const rows = visible.filter((l) => l.status !== 'pending' && l.from <= last && l.to >= first && (!fq || crewById[l.personId].name.toLocaleLowerCase('vi').includes(fq)))
+    const view = filter.view || (role === 'manager' ? 'cal' : 'list');
+    const matchQ = (l) => !fq || crewById[l.personId].name.toLocaleLowerCase('vi').includes(fq);
+    const setMonth = (ym) => {
+      filter.month = ym || today.slice(0, 7);
+      filter.day = '';
+      page.month = 1;
+      if (S.from && filter.month + '-01' < S.from && S.online) Store.sync(filter.month + '-01');
+      App.render();
+    };
+    const toolbar = h('div.toolbar', null,
+      h('div.seg', null, button('Lịch', () => { filter.view = 'cal'; App.render(); }, view === 'cal' ? 'primary' : '', { id: 'viewCal' }), button('Danh sách', () => { filter.view = 'list'; App.render(); }, view === 'list' ? 'primary' : '', { id: 'viewList' })),
+      button('‹', () => setMonth(C.addDays(first, -1).slice(0, 7)), '', { 'aria-label': 'Tháng trước', id: 'monthPrev' }),
+      h('input', { type: 'month', 'data-k': 'leave.month', 'aria-label': 'Tháng', value: filter.month, onchange: (e) => setMonth(e.target.value) }),
+      button('›', () => setMonth(C.addDays(last, 1).slice(0, 7)), '', { 'aria-label': 'Tháng sau', id: 'monthNext' }),
+      button('Hôm nay', () => { filter.month = today.slice(0, 7); filter.day = today; page.month = 1; App.render(); }, '', { id: 'goToday' }),
+      h('input', { type: 'search', 'data-k': 'leave.q', placeholder: 'Tìm tên…', value: filter.q, onchange: (e) => { filter.q = e.target.value; page.month = 1; App.render(); } }));
+
+    if (view === 'cal') {
+      const approved = visible.filter((l) => l.status === 'approved' && matchQ(l));
+      const onDay = (d) => approved.filter((l) => l.from <= d && d <= l.to);
+      const day = filter.day && filter.day.slice(0, 7) === filter.month ? filter.day : (today.slice(0, 7) === filter.month ? today : first);
+      const days = C.monthDays(filter.month);
+      const lead = (new Date(first + 'T00:00:00Z').getUTCDay() + 6) % 7;
+      const cells = [...Array(lead).fill(null), ...days];
+      const grid = h('div.leave-cal', { role: 'grid' },
+        ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'].map((x, i) => h('div.cal-h', { class: i === 6 ? 'sun' : '' }, x)),
+        cells.map((d) => {
+          if (!d) return h('div.cal-empty');
+          const n = new Set(onDay(d).map((l) => l.personId)).size;
+          const cls = ['cal-day', n ? 'has' : '', d === today ? 'today' : '', d === day ? 'sel' : '', new Date(d + 'T00:00:00Z').getUTCDay() === 0 ? 'sun' : ''].filter(Boolean).join(' ');
+          return h('button', { type: 'button', class: cls, 'data-day': d, 'aria-label': `${C.viDate(d)}: ${n} người nghỉ`, onclick: () => { filter.day = d; App.render(); } },
+            h('span.cal-num', null, String(Number(d.slice(8)))), n ? h('span.cal-count', null, `${n} nghỉ`) : null);
+        }));
+      const people = new Map();
+      for (const l of onDay(day)) (people.get(crewById[l.personId].boatId) || people.set(crewById[l.personId].boatId, []).get(crewById[l.personId].boatId)).push(l);
+      const total = [...people.values()].reduce((n, a) => n + new Set(a.map((l) => l.personId)).size, 0);
+      const pend = visible.filter((l) => l.status === 'pending' && matchQ(l) && l.from <= day && day <= l.to).length;
+      const boats = data.boats.filter((b) => role !== 'staff' || b.id === S.user.boatId);
+      const byBoat = boats.map((b) => {
+        const list = people.get(b.id) || [];
+        const names = [...new Map(list.map((l) => [l.personId, l])).values()].sort((a, b2) => C.byName(crewById[a.personId], crewById[b2.personId]));
+        return h('li', { 'data-boat-leave': b.id, class: names.length ? 'has' : '' },
+          h('div.bl-head', null, h('strong', null, b.name), h('span.bl-count', null, names.length ? `${names.length} người nghỉ` : 'Không có ai nghỉ')),
+          names.length ? h('div.bl-names', null, names.map((l) => h('span.bl-chip', null, crewById[l.personId].name, h('small', null, `${l.type}${l.to !== l.from ? ' · đến ' + C.viDate(l.to).slice(0, 5) : ''}`)))) : null);
+      });
+      const orphan = [...people.keys()].filter((id) => !boats.some((b) => b.id === id));
+      right.append(h('section.card.leave-calendar', null,
+        h('h2', null, `Lịch nghỉ tháng ${m}/${y}`), toolbar,
+        h('div.cal-banner', { id: 'calBanner' }, h('strong', null, `${C.weekday(day)}, ${C.viDate(day)}`), ': ', total ? `${total} nhân viên đang nghỉ` : 'không có ai nghỉ', fq ? h('span.muted', null, ` (lọc theo "${filter.q.trim()}")`) : null),
+        grid,
+        h('h3.cal-sub', null, `Theo tàu · ${C.viDate(day)}`),
+        h('ul.boat-leave', { id: 'boatLeave' }, byBoat, orphan.length ? h('li', null, h('strong', null, 'Chưa phân tàu'), h('div.bl-names', null, orphan.flatMap((id) => people.get(id)).map((l) => h('span.bl-chip', null, crewById[l.personId].name, h('small', null, l.type))))) : null),
+        pend ? h('p.muted', null, `Ngoài ra có ${pend} đơn chờ duyệt trùng ngày này (chưa tính là đang nghỉ).`) : null));
+      return;
+    }
+
+    const rows = visible.filter((l) => l.status !== 'pending' && l.from <= last && l.to >= first && matchQ(l))
       .sort((a, b) => b.from.localeCompare(a.from));
     const mp = paged(rows, 'month');
-    right.append(h('section.card', null, h('h2', null, `Lịch nghỉ tháng ${m}/${y}`, h('span.muted', null, ` (${rows.length})`)),
-      h('div.toolbar', null,
-        h('input', { type: 'month', 'data-k': 'leave.month', 'aria-label': 'Tháng', value: filter.month, onchange: (e) => {
-          filter.month = e.target.value || today.slice(0, 7);
-          page.month = 1;
-          if (S.from && filter.month + '-01' < S.from && S.online) Store.sync(filter.month + '-01');
-          App.render();
-        } }),
-        h('input', { type: 'search', 'data-k': 'leave.q', placeholder: 'Tìm tên…', value: filter.q, onchange: (e) => { filter.q = e.target.value; page.month = 1; App.render(); } })),
+    right.append(h('section.card', null, h('h2', null, `Lịch nghỉ tháng ${m}/${y}`, h('span.muted', null, ` (${rows.length})`)), toolbar,
       rows.length ? h('ul.rows', null, mp.items.map((l) => row(l, crewById, boatName, false))) : h('p.muted', null, 'Không có lịch nghỉ.'), mp.bar));
   };
 
