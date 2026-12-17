@@ -4,7 +4,29 @@
   const { h, select, field, button, badge, toast, download, modal, confirmBox } = UI;
   const C = Core;
   const S = Store.state;
-  const filter = { boat: '', q: '', status: 'working', alert: false };
+  const filter = { boat: '', q: '', status: 'working', alert: false, missing: '' };
+  const stat = { page: 1, open: true, bucket: 'all' };
+  const STAT_PAGE = 10;
+  const has = (v) => String(v == null ? '' : v).trim() !== '';
+  const MISSING = [
+    ['doc', 'Số CCCD', (p) => !has(p.doc)], ['dob', 'Ngày sinh', (p) => !has(p.dob)], ['phone', 'Điện thoại', (p) => !has(p.phone)],
+    ['hometown', 'Quê quán', (p) => !has(p.hometown)], ['address', 'Địa chỉ thường trú', (p) => !has(p.address)],
+    ['boatId', 'Tàu mặc định', (p) => !has(p.boatId)], ['department', 'Vị trí theo hợp đồng', (p) => !has(p.department)],
+    ['contractNumber', 'Số hợp đồng', (p) => !has(p.contractNumber)], ['contractStart', 'Ngày bắt đầu hợp đồng', (p) => !has(p.contractStart)],
+    ['contractEnd', 'Hạn hợp đồng', (p) => has(p.contractType) && p.contractType !== 'indefinite' && !has(p.contractEnd)],
+    ['certificates', 'Bằng cấp', (p) => !(p.certificates || []).length],
+    ['certExpiry', 'Bằng chưa có ngày hết hạn', (p) => (p.certificates || []).some((c) => !has(c.expiry))],
+  ];
+  const missingOf = (p) => MISSING.filter(([, , f]) => f(p)).map(([k, label]) => [k, label]);
+
+  /* Các giấy tờ có hạn của một người: hợp đồng có thời hạn và từng bằng. */
+  function deadlines(p, today) {
+    const out = [];
+    if (p.contractType !== 'indefinite' && p.contractEnd) out.push({ what: 'Hợp đồng', date: p.contractEnd, n: C.daysUntil(p.contractEnd, today) });
+    for (const c of p.certificates || []) if (has(c.expiry)) out.push({ what: c.type || 'Bằng', date: c.expiry, n: C.daysUntil(c.expiry, today) });
+    return out.filter((x) => x.n !== null);
+  }
+
   const MAX_SIDE = 1800;
 
   function alerts(p, today) {
@@ -32,13 +54,16 @@
       (!filter.boat || (filter.boat === '-' ? !p.boatId : p.boatId === filter.boat)) &&
       (!filter.status || (p.employmentStatus || 'working') === filter.status) &&
       (!filter.alert || alerts(p, today).length) &&
+      (!filter.missing || missingOf(p).some(([k]) => k === filter.missing)) &&
       (!q || [p.name, p.doc, p.phone, p.contractNumber].some((x) => String(x || '').toLocaleLowerCase('vi').includes(q)))), data.boats);
 
+    root.append(statsPanel(data, today, boatName));
     root.append(h('div.toolbar', null,
       select({ 'data-k': 'crew.boat', 'aria-label': 'Tàu', onchange: (e) => { filter.boat = e.target.value; App.render(); } }, [['', 'Tất cả tàu'], ...data.boats.map((b) => [b.id, b.name]), ['-', 'Chưa phân tàu']], filter.boat),
       select({ 'data-k': 'crew.status', 'aria-label': 'Trạng thái', onchange: (e) => { filter.status = e.target.value; App.render(); } }, [['', 'Mọi trạng thái'], ...Object.entries(C.EMPLOYMENT)], filter.status),
       h('input', { type: 'search', 'data-k': 'crew.q', id: 'crewSearch', placeholder: 'Tên, CCCD, điện thoại, số hợp đồng…', value: filter.q, onchange: (e) => { filter.q = e.target.value; App.render(); } }),
       h('label.check', null, h('input', { type: 'checkbox', checked: filter.alert, onchange: (e) => { filter.alert = e.target.checked; App.render(); } }), 'Sắp/đã hết hạn'),
+      filter.missing ? button(`Đang lọc: thiếu ${(MISSING.find((m) => m[0] === filter.missing) || [])[1]} ✕`, () => { filter.missing = ''; App.render(); }, 'chip-on', { id: 'clearMissing' }) : null,
       h('span.grow.total-count', null, `${list.length} người`),
       button('Xuất danh mục Excel', async () => download(await Excel.directory(list), 'BienNgoc_DanhMucThuyenVien.xlsx')),
       edit ? button('+ Thêm thuyền viên', () => editor(null), 'primary', { id: 'addCrew' }) : null));
@@ -51,8 +76,47 @@
         h('td', null, alerts(p, today).map(([t, tone]) => badge(t, tone)))))))));
   };
 
+  /* Thống kê hồ sơ: quân số, hạn giấy tờ, thông tin còn thiếu của người đang làm việc. */
+  function statsPanel(data, today, boatName) {
+    const all = data.crew;
+    const working = all.filter((p) => (p.employmentStatus || 'working') === 'working');
+    const count = (st) => all.filter((p) => (p.employmentStatus || 'working') === st).length;
+    const full = working.filter((p) => !missingOf(p).length).length;
+    const items = [];
+    for (const p of working) for (const d of deadlines(p, today)) items.push(Object.assign({ p }, d));
+    const BUCKETS = [['expired', 'Đã hết hạn', (n) => n < 0, 'bad'], ['d30', 'Còn ≤ 30 ngày', (n) => n >= 0 && n <= 30, 'warn'], ['d60', '31–60 ngày', (n) => n > 30 && n <= 60, 'warn'], ['d90', '61–90 ngày', (n) => n > 60 && n <= 90, 'warn']];
+    const inB = (b, x) => b[2](x.n);
+    const shown = items.filter((x) => (stat.bucket === 'all' ? x.n <= 90 : inB(BUCKETS.find((b) => b[0] === stat.bucket), x))).sort((a, b) => a.n - b.n);
+    const pages = Math.max(1, Math.ceil(shown.length / STAT_PAGE));
+    stat.page = Math.min(Math.max(1, stat.page), pages);
+    const slice = shown.slice((stat.page - 1) * STAT_PAGE, stat.page * STAT_PAGE);
+    const tile = (num, label, tone, attrs) => h('div.stat-tile', Object.assign({ class: tone || '' }, attrs), h('b', null, String(num)), h('span', null, label));
+    const missCounts = MISSING.map(([k, label, f]) => [k, label, working.filter(f).length]);
+    const maxMiss = Math.max(1, ...missCounts.map((x) => x[2]));
+    return h('details.card.crew-stats', { id: 'crewStats', open: stat.open, ontoggle: (e) => { stat.open = e.target.open; } },
+      h('summary', null, h('h2', null, 'Thống kê hồ sơ'), h('span.muted', null, `${working.length} người đang làm việc · ${items.filter((x) => x.n < 0).length} giấy tờ hết hạn · ${working.length - full} hồ sơ còn thiếu`)),
+      h('div.stat-tiles', null,
+        tile(working.length, 'Đang làm việc'), tile(count('paused'), 'Tạm nghỉ'), tile(count('left'), 'Đã nghỉ việc'),
+        tile(`${full}/${working.length}`, 'Hồ sơ đủ thông tin', full === working.length ? 'ok' : 'warn')),
+      h('h3.stat-title', null, 'Hạn bằng cấp và hợp đồng'),
+      h('div.stat-chips', null,
+        h('button', { type: 'button', class: 'chip' + (stat.bucket === 'all' ? ' on' : ''), onclick: () => { stat.bucket = 'all'; stat.page = 1; App.render(); } }, `Tất cả ≤ 90 ngày (${items.filter((x) => x.n <= 90).length})`),
+        BUCKETS.map((b) => h('button', { type: 'button', class: `chip ${b[3]}` + (stat.bucket === b[0] ? ' on' : ''), 'data-bucket': b[0], onclick: () => { stat.bucket = b[0]; stat.page = 1; App.render(); } }, `${b[1]} (${items.filter((x) => inB(b, x)).length})`))),
+      shown.length ? h('div.scroll-x', null, h('table.list.stat-deadlines', null,
+        h('thead', null, h('tr', null, ['Thuyền viên', 'Tàu', 'Giấy tờ', 'Hạn', 'Còn lại'].map((x) => h('th', null, x)))),
+        h('tbody', null, slice.map((x) => h('tr', { tabindex: 0, 'data-deadline': x.p.id, onclick: () => editor(x.p.id), onkeydown: (e) => e.key === 'Enter' && editor(x.p.id) },
+          h('td', null, h('strong', null, x.p.name)), h('td', null, boatName(x.p.boatId)), h('td', null, x.what), h('td', null, C.viDate(C.toISO(x.date))),
+          h('td', null, badge(x.n < 0 ? `Quá ${-x.n} ngày` : x.n === 0 ? 'Hết hạn hôm nay' : `${x.n} ngày`, x.n <= 30 ? 'bad' : 'warn'))))))) : h('p.muted', null, 'Không có giấy tờ nào ở mức này.'),
+      shown.length > STAT_PAGE ? h('div.pager', null, h('span.muted', null, `${(stat.page - 1) * STAT_PAGE + 1}–${Math.min(shown.length, stat.page * STAT_PAGE)} / ${shown.length}`),
+        button('‹ Trước', () => { stat.page--; App.render(); }, '', { disabled: stat.page <= 1 }), h('span.pg-now', null, `Trang ${stat.page}/${pages}`), button('Sau ›', () => { stat.page++; App.render(); }, '', { disabled: stat.page >= pages })) : null,
+      h('h3.stat-title', null, 'Thông tin còn thiếu (người đang làm việc)'),
+      h('p.muted', null, 'Bấm một dòng để lọc danh sách bên dưới những người còn thiếu mục đó.'),
+      h('div.miss-list', null, missCounts.map(([k, label, n]) => h('button', { type: 'button', class: 'miss-row' + (filter.missing === k ? ' on' : '') + (n ? '' : ' done'), 'data-miss': k, disabled: !n, onclick: () => { Object.assign(filter, { missing: k, status: 'working', boat: '', q: '', alert: false }); App.render(); } },
+        h('span.miss-name', null, label), h('span.miss-bar', null, h('i', { class: 'bw' + Math.round((n / maxMiss) * 10) })), h('b', null, n ? `${n}/${working.length}` : '✓ đủ')))));
+  }
+
   Views.crew.alerts = alerts;
-  Views.crew.showAlerts = () => Object.assign(filter, { boat: '', q: '', status: 'working', alert: true });
+  Views.crew.showAlerts = () => Object.assign(filter, { boat: '', q: '', status: 'working', alert: true, missing: '' });
 
   function editor(id) {
     const data = S.view;
