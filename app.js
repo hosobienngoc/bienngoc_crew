@@ -44,6 +44,7 @@
     const root = document.getElementById('app');
     if (!S.user) return renderLogin(root);
     if (S.user.mustChange) return renderForcedChange(root);
+    Core.applyRoles(S.view && S.view.settings);
     const items = MENU.filter((m) => m.roles.includes(S.user.role));
     if (!items.some((m) => m.id === app.page)) app.page = items[0].id;
 
@@ -174,7 +175,7 @@
 
   function accountMenu() {
     modal(S.user.name || S.user.username, h('div.stack', null,
-      h('p.muted', null, `Tài khoản ${S.user.username} · ${C.ROLE_NAMES[S.user.role]} · phiên bản 1.17.0`)),
+      h('p.muted', null, `Tài khoản ${S.user.username} · ${C.ROLE_NAMES[S.user.role]} · phiên bản 1.18.0`)),
     (close) => [
       button('Đổi mật khẩu', () => { close(); changeDialog(); }),
       button('Đăng xuất', async () => {

@@ -221,6 +221,60 @@
         ai && ai.configured ? button('Tắt đọc ảnh', () => send(''), '', { id: 'aiOff' }) : null));
   }
 
+  /* Chức vụ thuyền viên: chỉ quản trị thấy và sửa. Chức vụ mặc định giữ tên, chức vụ thêm đổi tên và xoá được. */
+  let roleDraft = null;
+  function rolesCard() {
+    const used = {};
+    for (const p of S.view.crew) for (const r of new Set([C.normRole(p.primaryRole || p.role), ...C.qualifications(p)].filter(Boolean))) used[r] = (used[r] || 0) + 1;
+    if (!roleDraft) roleDraft = C.REPORT_ROLES.map((name) => ({ name, from: name }));
+    const dirty = () => roleDraft.map((x) => x.name + '|' + x.from).join(';') !== C.REPORT_ROLES.map((n) => n + '|' + n).join(';');
+    const move = (i, d) => { const j = i + d; if (j < 0 || j >= roleDraft.length) return; [roleDraft[i], roleDraft[j]] = [roleDraft[j], roleDraft[i]]; App.render(); };
+    const rows = roleDraft.map((r, i) => {
+      const builtin = C.BUILTIN_ROLES.includes(r.from);
+      const n = used[r.from] || 0;
+      return h('tr', { 'data-role-row': r.from || '(mới)' },
+        h('td.stt', null, String(i + 1)),
+        h('td', null, builtin ? h('span', null, h('strong', null, r.name), ' ', badge('mặc định', '')) : h('input', { value: r.name, 'data-k': `roles.name.${i}`, 'aria-label': 'Tên chức vụ', maxlength: 40, oninput: (e) => (r.name = e.target.value), onchange: () => App.render() })),
+        h('td', { 'data-label': 'Đang dùng' }, r.from ? `${n} người` : '—'),
+        h('td.row-actions', null,
+          button('▲', () => move(i, -1), '', { 'aria-label': 'Lên', disabled: i === 0 }), button('▼', () => move(i, 1), '', { 'aria-label': 'Xuống', disabled: i === roleDraft.length - 1 }),
+          builtin ? null : button('Xoá', () => {
+            if (r.from && n) return toast(`Chức vụ "${r.from}" đang có ${n} người dùng. Hãy đổi chức vụ của họ trước.`, 'bad');
+            roleDraft.splice(i, 1);
+            App.render();
+          }, 'danger', { 'data-del-role': i })));
+    });
+    const add = h('input', { id: 'newRole', placeholder: 'Tên chức vụ mới, ví dụ: Bếp trưởng', maxlength: 40, 'data-k': 'roles.new' });
+    const addNow = () => {
+      const name = add.value.trim();
+      if (!name) return;
+      if (roleDraft.some((x) => x.name.trim().toLocaleLowerCase('vi') === name.toLocaleLowerCase('vi'))) return toast('Chức vụ này đã có.', 'bad');
+      roleDraft.push({ name, from: '' });
+      add.value = '';
+      App.render();
+    };
+    add.onkeydown = (e) => e.key === 'Enter' && (e.preventDefault(), addNow());
+    return h('section.card', { id: 'rolesCard' },
+      h('div.card-head', null, h('h2', null, 'Chức vụ thuyền viên'), h('span.muted', null, `${roleDraft.length} chức vụ`)),
+      h('p.muted', null, 'Danh sách này hiện ở ô chọn chức vụ của hồ sơ, danh sách chạy tàu và thống kê. 7 chức vụ mặc định giữ nguyên tên vì hệ thống dựa vào chúng để kiểm tra thuyền trưởng, máy trưởng, bếp. Chức vụ thêm vào đổi tên được; khi đổi tên, hồ sơ và danh sách chạy tàu cũ đổi theo.'),
+      h('div.scroll-x', null, h('table.list.cards', null, h('thead', null, h('tr', null, ['STT', 'Chức vụ', 'Đang dùng', ''].map((x) => h('th', null, x)))), h('tbody', null, rows))),
+      h('div.toolbar', null, add, button('+ Thêm', addNow, '', { id: 'addRole' }),
+        h('span.grow'),
+        button('Bỏ thay đổi', () => { roleDraft = null; App.render(); }, '', { id: 'roleReset', disabled: !dirty() }),
+        button('Lưu danh sách chức vụ', async () => {
+          if (roleDraft.some((x) => !x.name.trim())) return toast('Tên chức vụ không được để trống.', 'bad');
+          try {
+            const res = await Store.call('roles.save', { roles: roleDraft.map((x) => ({ name: x.name.trim(), from: x.from })) });
+            toast(res.changedCrew || res.changedTrips ? `Đã lưu. Đã đổi tên trong ${res.changedCrew} hồ sơ và ${res.changedTrips} ngày chạy tàu.` : 'Đã lưu danh sách chức vụ.', 'ok');
+            roleDraft = null;
+            await Store.sync();
+            App.render();
+          } catch (e) {
+            toast(e.message, 'bad');
+          }
+        }, 'primary', { id: 'roleSave', disabled: !dirty() })));
+  }
+
   Views.admin = function (root) {
     if (!S.online || !S.token) {
       root.append(h('p.note.warn', null, 'Trang Quản trị cần có mạng.'));
@@ -228,13 +282,14 @@
     }
     // Giữ nguyên khung nạp dữ liệu khi trang vẽ lại để không mất tệp đã chọn.
     importNode = importNode || importCard();
-    root.append(usersCard(), aiCard(), importNode, boatsCard(), logCard());
+    root.append(usersCard(), rolesCard(), aiCard(), importNode, boatsCard(), logCard());
   };
   Store.on((reason) => {
     if (reason === 'logout') {
       users = null;
       ai = null;
       importNode = null;
+      roleDraft = null;
     }
   });
 })();

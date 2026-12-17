@@ -2,7 +2,17 @@
 (function (root) {
   'use strict';
   const ROLE_NAMES = { admin: 'Quản trị', coord: 'Điều hành', staff: 'Nhân viên tàu', manager: 'Quản lý' };
-  const REPORT_ROLES = ['Thuyền trưởng', 'Thuyền phó', 'Máy trưởng', 'Máy phó', 'Thủy thủ', 'Thợ máy', 'Phục vụ'];
+  const BUILTIN_ROLES = ['Thuyền trưởng', 'Thuyền phó', 'Máy trưởng', 'Máy phó', 'Thủy thủ', 'Thợ máy', 'Phục vụ'];
+  const REPORT_ROLES = BUILTIN_ROLES.slice();
+  /* Danh sách chức vụ do quản trị đặt (cài đặt 'roles'); sửa tại chỗ để mọi nơi đang dùng REPORT_ROLES thấy ngay. */
+  function applyRoles(settings) {
+    const rec = (settings || []).find((x) => x.id === 'roles');
+    let list = rec && Array.isArray(rec.value) ? rec.value.map((x) => String(x || '').trim()).filter(Boolean) : [];
+    for (const b of BUILTIN_ROLES) if (!list.includes(b)) list.push(b);
+    list = [...new Set(list)];
+    if (!list.length) list = BUILTIN_ROLES.slice();
+    if (list.join('|') !== REPORT_ROLES.join('|')) REPORT_ROLES.splice(0, REPORT_ROLES.length, ...list);
+  }
   const DEPARTMENTS = ['Thuyền trưởng', 'Thuyền phó', 'Máy trưởng', 'Máy phó', 'Bar trưởng', 'Bar phó', 'Bếp trưởng', 'Bếp phó'];
   const LEAVE_TYPES = [
     ['PN', 'Nghỉ phép năm'],
@@ -496,7 +506,7 @@
   }
 
   const api = { PLAN_STATUS, PLAN_MAX_DEFAULT, planMax, isCook, planPeople, planCheck, tickets, tripTotal, matchRoster, roleFromText,
-    ROLE_NAMES, REPORT_ROLES, DEPARTMENTS, LEAVE_TYPES, ATT_CODES, LEAVE_ATT_CODES, STATUS, EMPLOYMENT, TRIP_DEFAULTS, P_LIMIT_DEFAULT,
+    ROLE_NAMES, REPORT_ROLES, BUILTIN_ROLES, applyRoles, DEPARTMENTS, LEAVE_TYPES, ATT_CODES, LEAVE_ATT_CODES, STATUS, EMPLOYMENT, TRIP_DEFAULTS, P_LIMIT_DEFAULT,
     clone, pad, todayISO, addDays, monthDays, viDate, weekday, toISO, daysUntil, normRole, splitRoles, qualifications, primaryRole,
     certFor, memberCert, covers, leaveOn, isWorking, employedOn, isParked, byName, byOrder, newTrip, sortMembers, indexBy, tripIssues,
     attendanceIndex, attendanceCode, sortPeople, applyOp, opTarget,
