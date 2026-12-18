@@ -80,7 +80,7 @@
       }, 'primary', { id: 'attExport' }));
     root.append(modeBar, toolbar);
     if (filter.mode === 'roles') { rolesView(root, data, keys, people, boatName); return; }
-    root.append(UI.kindNote('real', 'Bảng công: ngày đã chốt, báo nghỉ đã duyệt và công sửa tay. Không lấy từ lịch nghỉ dự kiến.'));
+    root.append(UI.kindNote('real', 'Bảng công: ngày đã chốt, báo nghỉ đã duyệt và công sửa tay. Không lấy từ lịch nghỉ dự kiến. Tổng công = ngày làm việc (NĐ, HD, TV, TN, H); Tổng nghỉ = P, PN, BU, RC, RO, Ô, TS, KP; ngày tàu đỗ (X, Sc, LĐ, BA) không tính vào hai cột này.'));
 
     if (S.from && filter.month + '-01' < S.from) root.append(h('p.note.warn', null, 'Tháng này chưa được tải đủ. Kết nối mạng rồi chọn lại.'));
     const drafts = data.trips.filter((t) => t.id.startsWith(filter.month) && !t.locked && t.id <= today).map((t) => Number(t.id.slice(8))).sort((a, b) => a - b);
@@ -95,7 +95,7 @@
       const codes = keys.map((k) => C.attendanceCode(index, k, p));
       const tally = {};
       codes.forEach((c) => c && (tally[c] = (tally[c] || 0) + 1));
-      return { p, codes, tally };
+      return { p, codes, tally, ...C.attTotals(codes) };
     });
 
     if (filter.one && rows.length) {
@@ -147,7 +147,7 @@
     };
 
     const table = h('table.att', null,
-      h('thead', null, h('tr', null, h('th.name', null, 'Thuyền viên'), keys.map((k) => h('th', { class: C.weekday(k) === 'Chủ nhật' ? 'sun' : '' }, Number(k.slice(8)))), used.map((c) => h('th.total', null, c)))),
+      h('thead', null, h('tr', null, h('th.name', null, 'Thuyền viên'), keys.map((k) => h('th', { class: C.weekday(k) === 'Chủ nhật' ? 'sun' : '' }, Number(k.slice(8)))), h('th.total.sum', { title: 'Số ngày có làm việc: NĐ, HD, TV, TN, H' }, 'Tổng công'), h('th.total.sum', { title: 'Số ngày nghỉ: P, PN, BU, RC, RO, Ô, TS, KP' }, 'Tổng nghỉ'), used.map((c) => h('th.total', null, c)))),
       h('tbody', null, rows.map((r, i) => h('tr', null,
         h('th.name', null, h('button.link', { type: 'button', 'data-view': r.p.id, title: 'Xem riêng người này', onclick: () => { filter.one = r.p.id; selected.clear(); App.render(); } }, r.p.name), h('small', null, `${C.primaryRole(r.p)} · ${boatName(r.p.boatId)}`)),
         keys.map((k, j) => {
@@ -162,6 +162,7 @@
             onclick: on ? (e) => (edit ? click(i, j, e) : showDetail(i, j)) : null,
           }, r.codes[j]);
         }),
+        h('td.total.sum', { 'data-work': r.p.id }, String(r.work)), h('td.total.sum', { 'data-leave': r.p.id }, String(r.leave)),
         used.map((c) => h('td.total', { class: c === 'P' && (r.tally.P || 0) > limit ? 'over' : '' }, r.tally[c] || ''))))));
 
     if (edit) {
@@ -380,6 +381,7 @@
             h('span.grow', null, h('strong', null, r.p.name), h('small', null, `${C.primaryRole(r.p)} · ${boatName(r.p.boatId)}`)),
             now ? h('span.today-code', null, h('small', null, 'Hôm nay'), mark(now)) : null),
           used.length ? bar : null,
+          h('span.sum-line', { 'data-sum': r.p.id }, h('b', null, `Công ${r.work}`), h('b', null, `Nghỉ ${r.leave}`)),
           h('span.chips', null, used.length
             ? used.map((c) => h('span.chip', { class: c === 'P' && r.tally.P > limit ? 'over' : '' }, mark(c), h('span', null, SHORT[c] || c), h('em', null, r.tally[c])))
             : h('small', null, 'Chưa có công')),
@@ -397,6 +399,7 @@
     const used = C.ATT_CODES.map((c) => c[0]).filter((c) => r.tally[c]);
     root.append(h('section.card.one', { 'data-one': p.id },
       h('div.card-head', null, h('h2', null, p.name), h('span.muted', null, `${C.primaryRole(p)} · ${boatName(p.boatId) || 'Chưa phân tàu'}`)),
+      h('div.sum-line.big', { 'data-sum': p.id }, h('b', null, `Tổng công: ${r.work} ngày`), h('b', null, `Tổng nghỉ: ${r.leave} ngày`)),
       h('div.tallies', null,
         used.length ? used.map((c) => h('span.tally', { class: c === 'P' && r.tally.P > limit ? 'leave over' : tone(c) }, h('b', null, r.tally[c]), h('span', null, `${c} – ${names[c] || c}`)))
           : h('p.muted', null, 'Chưa có công trong tháng này.')),

@@ -402,11 +402,11 @@
   function attendance(data, keys, people) {
     const index = C.attendanceIndex(data);
     const boatName = (id) => data.boats.find((b) => b.id === id)?.name || '';
-    const header = ['Họ tên', 'Tàu mặc định', 'Chức vụ', ...keys.map((k) => String(Number(k.slice(8)))), ...C.ATT_CODES.map((x) => 'Tổng ' + x[0]), 'Điều động (ngày: tàu thực tế)'];
+    const header = ['Họ tên', 'Tàu mặc định', 'Chức vụ', ...keys.map((k) => String(Number(k.slice(8)))), 'Tổng công', 'Tổng nghỉ', ...C.ATT_CODES.map((x) => 'Tổng ' + x[0]), 'Điều động (ngày: tàu thực tế)'];
     const rows = (list) => [header, ...list.map((p) => {
       const codes = keys.map((k) => C.attendanceCode(index, k, p));
       return [
-        p.name, boatName(p.boatId), C.primaryRole(p), ...codes,
+        p.name, boatName(p.boatId), C.primaryRole(p), ...codes, C.attTotals(codes).work, C.attTotals(codes).leave,
         ...C.ATT_CODES.map(([c]) => codes.filter((x) => x === c).length),
         keys.map((k) => {
           const actual = index.assigned[k] && index.assigned[k][p.id];

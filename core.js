@@ -43,6 +43,10 @@
     ['PN', 'Nghỉ phép năm'],
   ];
   const LEAVE_ATT_CODES = ['PN', 'Ô', 'RO', 'RC', 'TS', 'BU', 'P', 'KP'];
+  /* Ngày công: các ngày có làm việc. Ngày nghỉ: LEAVE_ATT_CODES. Tàu đỗ (X, Sc, LĐ, BA) không tính vào hai loại này. */
+  const WORK_ATT_CODES = ['NĐ', 'HD', 'TV', 'TN', 'H'];
+  const sumCodes = (codes, list) => codes.filter((c) => list.includes(c)).length;
+  const attTotals = (codes) => ({ work: sumCodes(codes, WORK_ATT_CODES), leave: sumCodes(codes, LEAVE_ATT_CODES) });
   const STATUS = { pending: 'Chờ duyệt', approved: 'Đã duyệt', rejected: 'Từ chối' };
   const EMPLOYMENT = { working: 'Đang làm việc', paused: 'Tạm nghỉ', left: 'Đã nghỉ việc' };
   const TRIP_DEFAULTS = {
@@ -531,7 +535,7 @@
     return r;
   }
 
-  const api = { planCompare, PLAN_STATUS, PLAN_MAX_DEFAULT, planMax, isCook, planPeople, planCheck, tickets, tripTotal, matchRoster, roleFromText,
+  const api = { WORK_ATT_CODES, attTotals, planCompare, PLAN_STATUS, PLAN_MAX_DEFAULT, planMax, isCook, planPeople, planCheck, tickets, tripTotal, matchRoster, roleFromText,
     ROLE_NAMES, REPORT_ROLES, BUILTIN_ROLES, applyRoles, DEPARTMENTS, LEAVE_TYPES, ATT_CODES, LEAVE_ATT_CODES, STATUS, EMPLOYMENT, TRIP_DEFAULTS, P_LIMIT_DEFAULT,
     clone, pad, todayISO, addDays, monthDays, viDate, weekday, toISO, daysUntil, normRole, splitRoles, qualifications, primaryRole,
     certFor, memberCert, covers, leaveOn, isWorking, employedOn, isParked, byName, byOrder, newTrip, sortMembers, indexBy, tripIssues,
