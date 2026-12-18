@@ -182,7 +182,7 @@
       const [family, given] = surname(p.name);
       const cert = C.memberCert(p, x.m);
       const values = {
-        A: j + 1, B: family, C: given, D: x.role, E: p.nationality || 'Việt Nam', F: p.dob || '', G: p.hometown || p.birthplace || 'Việt Nam',
+        A: j + 1, B: family, C: given, D: x.role, E: p.nationality || 'Việt Nam', F: p.dob || '', G: p.birthplace || 'Việt Nam',
         H: p.gender || '', I: p.doc || '', J: cert.number, K: p.issuingCountry || 'Việt Nam', L: cert.expiry,
       };
       for (const [col, value] of Object.entries(values)) c(col + r, value);
