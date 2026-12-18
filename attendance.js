@@ -295,39 +295,54 @@
     const days = (a) => (a.length ? a.join(', ') : '–');
     const settled = sum('match', list) + sum('missed', list);
     const rate = settled ? Math.round((sum('match', list) / settled) * 100) + '%' : '–';
-    const tile = (n, label, cls) => h('div.stat-tile', { class: cls || '' }, h('b', null, String(n)), h('span', null, label));
+    const tile = (n, label, cls, hint) => h('div.stat-tile', { class: cls || '' }, h('b', null, String(n)), h('span', null, label), hint ? h('small', null, hint) : null);
+    const pct = (a, b2) => (b2 ? Math.round((a / b2) * 100) : null);
+    const rateTone = (v) => (v === null ? '' : v >= 80 ? 'ok' : v >= 60 ? 'warn' : 'bad');
     const boats = data.boats.filter((b) => list.some((x) => x.p.boatId === b.id));
     const perBoat = boats.map((b) => {
       const l = list.filter((x) => x.p.boatId === b.id);
       const st = (data.plans || []).find((x) => x.id === b.id + '_' + month)?.status;
-      return [b.name, st ? C.PLAN_STATUS[st] : 'Chưa đăng ký', sum('planned', l), sum('match', l), sum('extra', l), sum('missed', l)];
+      const m = sum('match', l), e = sum('extra', l), ms = sum('missed', l);
+      return { b, st, plan: sum('planned', l), m, e, ms, rate: pct(m, m + ms) };
     });
+    const stTone = { approved: 'ok', submitted: 'warn', returned: 'bad' };
+    const num = (n, tone) => h('td.num', null, n ? h('span.pill', { class: tone }, String(n)) : h('span.zero', null, '0'));
+    const chips = (a, tone) => (a.length ? h('div.dchips', null, a.map((d) => h('span.dchip', { class: tone }, String(d)))) : h('span.zero', null, '–'));
     const head = ['STT', 'Thuyền viên', 'Tàu', 'Dự kiến (ngày)', 'Đúng dự kiến', 'Nghỉ ngoài dự kiến', 'Dự kiến nhưng không nghỉ', 'Chưa chốt / chưa đến'];
     const xrows = [head, ...shown.map((x, i) => [i + 1, x.p.name, boatName(x.p.boatId), x.planned.length, x.match.length, days(x.extra), days(x.missed), days([...x.pending, ...x.upcoming])])];
+    const rateAll = pct(sum('match', list), settled);
     root.append(h('section.card.compare-card', { id: 'planCompare' },
       h('h2', null, `Đối chiếu nghỉ dự kiến và thực tế · tháng ${Number(month.slice(5))}/${month.slice(0, 4)}`),
       UI.kindNote('plan', 'So lịch nghỉ dự kiến tàu đăng ký đầu tháng với ngày nghỉ thực tế trong bảng công. Chỉ để theo dõi, không làm đổi công.'),
-      h('div.stat-tiles', null, tile(sum('planned', list), 'Ngày nghỉ dự kiến'), tile(sum('match', list), 'Nghỉ đúng dự kiến'),
-        tile(sum('extra', list), 'Nghỉ ngoài dự kiến', sum('extra', list) ? 'warn' : ''), tile(sum('missed', list), 'Dự kiến nhưng không nghỉ', sum('missed', list) ? 'warn' : ''), tile(rate, 'Đúng kế hoạch')),
+      h('div.stat-tiles.cmp-tiles', null, tile(sum('planned', list), 'Ngày nghỉ dự kiến'), tile(sum('match', list), 'Nghỉ đúng dự kiến', 'ok'),
+        tile(sum('extra', list), 'Nghỉ ngoài dự kiến', sum('extra', list) ? 'bad' : 'ok'), tile(sum('missed', list), 'Dự kiến nhưng không nghỉ', sum('missed', list) ? 'warn' : 'ok'),
+        tile(rate, 'Đúng kế hoạch', rateTone(rateAll), 'Đúng ÷ (đúng + không nghỉ)')),
+      h('h3.cmp-sub', null, 'Theo tàu'),
       h('div.scroll-x', null, h('table.cmp', { id: 'cmpBoats' },
-        h('thead', null, h('tr', null, ['Tàu', 'Lịch dự kiến', 'Dự kiến', 'Đúng', 'Ngoài dự kiến', 'Không nghỉ'].map((t) => h('th', null, t)))),
-        h('tbody', null, perBoat.map((r) => h('tr', { 'data-cmp-boat': r[0] }, r.map((v, i) => h(i ? 'td' : 'th.name', null, String(v)))))))),
-      h('div.toolbar', null,
-        h('label.check', null, h('input', { type: 'checkbox', id: 'cmpDiffOnly', checked: filter.diffOnly, onchange: (e) => { filter.diffOnly = e.target.checked; App.render(); } }), ' Chỉ hiện người có chênh lệch'),
-        button('Xuất Excel', async () => {
-          try { download(await Excel.compare(xrows), `Doi_chieu_nghi_${month.replace('-', '_')}.xlsx`); } catch (e) { toast('Không xuất được: ' + e.message, 'bad'); }
-        }, '', { id: 'cmpExport' })),
-      shown.length ? h('div.scroll-x', null, h('table.cmp', { id: 'cmpPeople' },
-        h('thead', null, h('tr', null, head.slice(1).map((t) => h('th', null, t)))),
+        h('thead', null, h('tr', null, h('th.left', null, 'Tàu'), h('th.left', null, 'Lịch dự kiến'), ['Dự kiến', 'Đúng', 'Ngoài dự kiến', 'Không nghỉ'].map((t) => h('th.num', null, t)), h('th.left', null, 'Đúng kế hoạch'))),
+        h('tbody', null, perBoat.map((r) => h('tr', { 'data-cmp-boat': r.b.name },
+          h('th.name', null, r.b.name),
+          h('td', null, h('span.badge', { class: r.st ? stTone[r.st] || '' : 'none' }, r.st ? C.PLAN_STATUS[r.st] : 'Chưa đăng ký')),
+          h('td.num', null, String(r.plan)), h('td.num', null, String(r.m)), num(r.e, 'bad'), num(r.ms, 'warn'),
+          h('td.rate', null, r.rate === null ? h('span.zero', null, '–') : h('div.rate-cell', null, h('div.rate-bar', null, h('i', { class: 'bw' + Math.round(r.rate / 10) + ' ' + rateTone(r.rate) })), h('b', null, r.rate + '%')))))))),
+      h('div.cmp-head', null,
+        h('h3.cmp-sub', null, 'Theo thuyền viên'),
+        h('div.cmp-actions', null,
+          h('label.check', null, h('input', { type: 'checkbox', id: 'cmpDiffOnly', checked: filter.diffOnly, onchange: (e) => { filter.diffOnly = e.target.checked; App.render(); } }), ' Chỉ hiện người có chênh lệch'),
+          button('Xuất Excel', async () => {
+            try { download(await Excel.compare(xrows), `Doi_chieu_nghi_${month.replace('-', '_')}.xlsx`); } catch (e) { toast('Không xuất được: ' + e.message, 'bad'); }
+          }, '', { id: 'cmpExport' }))),
+      shown.length ? h('div.scroll-x', null, h('table.cmp.cmp-people', { id: 'cmpPeople' },
+        h('thead', null, h('tr', null, h('th.left', null, 'Thuyền viên'), h('th.num', null, 'Dự kiến'), h('th.num', null, 'Đúng'), h('th.left', null, 'Nghỉ ngoài dự kiến'), h('th.left', null, 'Dự kiến nhưng không nghỉ'), h('th.left', null, 'Chưa chốt / chưa đến'))),
         h('tbody', null, shown.map((x) => h('tr', { 'data-cmp': x.p.id },
-          h('th.name', null, x.p.name),
-          h('td', null, boatName(x.p.boatId)), h('td', null, `${x.planned.length}${x.planned.length ? ' (' + days(x.planned) + ')' : ''}`),
-          h('td', null, String(x.match.length)),
-          h('td', { class: x.extra.length ? 'cmp-bad' : '' }, days(x.extra)),
-          h('td', { class: x.missed.length ? 'cmp-bad' : '' }, days(x.missed)),
-          h('td', null, days([...x.pending, ...x.upcoming])))))))
+          h('th.name', null, x.p.name, h('small', null, boatName(x.p.boatId) || 'Chưa phân tàu')),
+          h('td.num', { title: x.planned.length ? 'Ngày: ' + days(x.planned) : '' }, String(x.planned.length)),
+          h('td.num', null, String(x.match.length)),
+          h('td', null, chips(x.extra, 'bad')),
+          h('td', null, chips(x.missed, 'warn')),
+          h('td', null, chips([...x.pending, ...x.upcoming], 'gray')))))))
         : h('p.muted', null, filter.diffOnly ? 'Không có chênh lệch nào trong tháng này.' : 'Chưa có lịch nghỉ dự kiến hoặc ngày nghỉ nào.'),
-      h('p.muted', null, 'Ngày đã đến nhưng chưa chốt công, hoặc chưa đến, chưa tính là chênh lệch.')));
+      h('p.muted.cmp-note', null, 'Ngày đã đến nhưng chưa chốt công, hoặc chưa đến, chưa tính là chênh lệch.')));
   }
 
   function footer(root, rows, limit, boatName, edit) {
