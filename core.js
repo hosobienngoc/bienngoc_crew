@@ -43,10 +43,10 @@
     ['PN', 'Nghỉ phép năm'],
   ];
   const LEAVE_ATT_CODES = ['PN', 'Ô', 'RO', 'RC', 'TS', 'BU', 'P', 'KP'];
-  /* Ngày công: các ngày có làm việc. Ngày nghỉ: LEAVE_ATT_CODES. Tàu đỗ (X, Sc, LĐ, BA) không tính vào hai loại này. */
+  /* Ngày công: mọi ngày đã có mã công mà không phải ngày nghỉ (kể cả tàu đỗ X, Sc, LĐ, BA). Ngày nghỉ: LEAVE_ATT_CODES. */
   const WORK_ATT_CODES = ['NĐ', 'HD', 'TV', 'TN', 'H'];
   const sumCodes = (codes, list) => codes.filter((c) => list.includes(c)).length;
-  const attTotals = (codes) => ({ work: sumCodes(codes, WORK_ATT_CODES), leave: sumCodes(codes, LEAVE_ATT_CODES) });
+  const attTotals = (codes) => ({ work: codes.filter((c) => c && !LEAVE_ATT_CODES.includes(c)).length, leave: sumCodes(codes, LEAVE_ATT_CODES) });
   const STATUS = { pending: 'Chờ duyệt', approved: 'Đã duyệt', rejected: 'Từ chối' };
   const EMPLOYMENT = { working: 'Đang làm việc', paused: 'Tạm nghỉ', left: 'Đã nghỉ việc' };
   const TRIP_DEFAULTS = {

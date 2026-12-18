@@ -80,7 +80,7 @@
       }, 'primary', { id: 'attExport' }));
     root.append(modeBar, toolbar);
     if (filter.mode === 'roles') { rolesView(root, data, keys, people, boatName); return; }
-    root.append(UI.kindNote('real', 'Bảng công: ngày đã chốt, báo nghỉ đã duyệt và công sửa tay. Không lấy từ lịch nghỉ dự kiến. Tổng công = ngày làm việc (NĐ, HD, TV, TN, H); Tổng nghỉ = P, PN, BU, RC, RO, Ô, TS, KP; ngày tàu đỗ (X, Sc, LĐ, BA) không tính vào hai cột này.'));
+    root.append(UI.kindNote('real', 'Bảng công: ngày đã chốt, báo nghỉ đã duyệt và công sửa tay. Không lấy từ lịch nghỉ dự kiến. Tổng công = mọi ngày đã có công mà không phải nghỉ (kể cả tàu đỗ X); Tổng nghỉ = P, PN, BU, RC, RO, Ô, TS, KP. Ngày chưa chốt công chưa được tính.'));
 
     if (S.from && filter.month + '-01' < S.from) root.append(h('p.note.warn', null, 'Tháng này chưa được tải đủ. Kết nối mạng rồi chọn lại.'));
     const drafts = data.trips.filter((t) => t.id.startsWith(filter.month) && !t.locked && t.id <= today).map((t) => Number(t.id.slice(8))).sort((a, b) => a - b);
@@ -147,7 +147,7 @@
     };
 
     const table = h('table.att', null,
-      h('thead', null, h('tr', null, h('th.name', null, 'Thuyền viên'), keys.map((k) => h('th', { class: C.weekday(k) === 'Chủ nhật' ? 'sun' : '' }, Number(k.slice(8)))), h('th.total.sum', { title: 'Số ngày có làm việc: NĐ, HD, TV, TN, H' }, 'Tổng công'), h('th.total.sum', { title: 'Số ngày nghỉ: P, PN, BU, RC, RO, Ô, TS, KP' }, 'Tổng nghỉ'), used.map((c) => h('th.total', null, c)))),
+      h('thead', null, h('tr', null, h('th.name', null, 'Thuyền viên'), keys.map((k) => h('th', { class: C.weekday(k) === 'Chủ nhật' ? 'sun' : '' }, Number(k.slice(8)))), h('th.total.sum', { title: 'Số ngày đã có công không phải nghỉ (gồm tàu đỗ X)' }, 'Tổng công'), h('th.total.sum', { title: 'Số ngày nghỉ: P, PN, BU, RC, RO, Ô, TS, KP' }, 'Tổng nghỉ'), used.map((c) => h('th.total', null, c)))),
       h('tbody', null, rows.map((r, i) => h('tr', null,
         h('th.name', null, h('button.link', { type: 'button', 'data-view': r.p.id, title: 'Xem riêng người này', onclick: () => { filter.one = r.p.id; selected.clear(); App.render(); } }, r.p.name), h('small', null, `${C.primaryRole(r.p)} · ${boatName(r.p.boatId)}`)),
         keys.map((k, j) => {
