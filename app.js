@@ -175,7 +175,7 @@
 
   function accountMenu() {
     modal(S.user.name || S.user.username, h('div.stack', null,
-      h('p.muted', null, `Tài khoản ${S.user.username} · ${C.ROLE_NAMES[S.user.role]} · phiên bản 1.21.3`)),
+      h('p.muted', null, `Tài khoản ${S.user.username} · ${C.ROLE_NAMES[S.user.role]} · phiên bản 1.21.4`)),
     (close) => [
       button('Đổi mật khẩu', () => { close(); changeDialog(); }),
       button('Đăng xuất', async () => {
@@ -301,5 +301,28 @@
     if (resumed) Store.sync().then(Store.preloadTemplates);
     if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
   }
+  /*
+   * iPhone: sau khi đóng bộ chọn ngày hoặc bàn phím, Safari đôi khi giữ khung nhìn cũ,
+   * làm thanh menu dưới đáy nằm lơ lửng giữa màn hình. Ép trình duyệt tính lại bố cục.
+   */
+  function fixViewport() {
+    const nudge = () => {
+      const nav = document.querySelector('nav.tabs');
+      const y = window.scrollY;
+      if (nav) { nav.classList.add('repaint'); requestAnimationFrame(() => nav.classList.remove('repaint')); }
+      window.scrollTo(window.scrollX, y + 1);
+      window.scrollTo(window.scrollX, y);
+    };
+    let t = 0;
+    let lastScroll = 0;
+    addEventListener('scroll', () => { lastScroll = Date.now(); }, { passive: true });
+    // Không chen vào khi trang đang tự cuộn (ví dụ chọn tàu thì cuộn tới bảng).
+    const later = () => { clearTimeout(t); t = setTimeout(() => { if (Date.now() - lastScroll > 700) nudge(); }, 400); };
+    addEventListener('focusout', (e) => { if (e.target && /^(INPUT|TEXTAREA)$/.test(e.target.tagName)) later(); }, true);
+    addEventListener('change', (e) => { if (e.target && e.target.tagName === 'INPUT' && /date|month|time/.test(e.target.type)) later(); }, true);
+    if (window.visualViewport) { visualViewport.addEventListener('resize', later); }
+    addEventListener('orientationchange', later);
+  }
+  fixViewport();
   addEventListener('DOMContentLoaded', start);
 })();

@@ -484,3 +484,6 @@ table.cmp th.name{font-weight:700;white-space:nowrap}table.cmp th.name small{dis
 .rate-bar i.bw0{width:0}.rate-bar i.bw1{width:10%}.rate-bar i.bw2{width:20%}.rate-bar i.bw3{width:30%}.rate-bar i.bw4{width:40%}.rate-bar i.bw5{width:50%}.rate-bar i.bw6{width:60%}.rate-bar i.bw7{width:70%}.rate-bar i.bw8{width:80%}.rate-bar i.bw9{width:90%}.rate-bar i.bw10{width:100%}
 .cmp-note{margin:10px 2px 0;font-size:13px}
 @media (max-width:900px){.compare-card .cmp-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}table.cmp th,table.cmp td{padding:8px}}
+
+nav.tabs{-webkit-transform:translateZ(0);transform:translateZ(0)}
+nav.tabs.repaint{-webkit-transform:translate3d(0,0,1px);transform:translate3d(0,0,1px)}
