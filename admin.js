@@ -175,6 +175,78 @@
     })));
   }
 
+  /* Sức khoẻ dữ liệu: dung lượng, bản ghi thừa và các điểm cần rà soát trong hồ sơ. */
+  let health = null;
+  let healthOpen = false;
+  const size = (n) => (n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB');
+  const TABLE_NAMES = { boats: 'Tàu', crew: 'Thuyền viên', trips: 'Danh sách chạy tàu theo ngày', leaves: 'Báo nghỉ', adjust: 'Sửa công', settings: 'Cài đặt', users: 'Tài khoản', sessions: 'Phiên đăng nhập', ops: 'Thao tác đã nhận', rosters: 'Ảnh danh bạ', plans: 'Lịch nghỉ dự kiến', contracts: 'Hợp đồng' };
+  async function healthLoad() {
+    health = { loading: true };
+    try { health = await Store.call('health.get'); } catch (e) { health = { error: e.message }; }
+    App.render();
+  }
+  /* Các điểm cần rà soát, tính ngay trên máy từ hồ sơ đã tải. */
+  function dataChecks() {
+    const crew = (S.view && S.view.crew) || [];
+    const active = crew.filter((p) => p.employmentStatus !== 'left');
+    const norm = (v) => String(v || '').replace(/\s+/g, '').toUpperCase();
+    const dupBy = (keyFn) => {
+      const m = new Map();
+      active.forEach((p) => { const k = keyFn(p); if (k) m.set(k, (m.get(k) || []).concat(p)); });
+      return [...m.values()].filter((l) => l.length > 1).flat();
+    };
+    const known = new Set(crew.map((p) => p.id));
+    const ghost = new Set();
+    ((S.view && S.view.trips) || []).forEach((t) => Object.values(t.boats || {}).forEach((b) => (b.crew || []).forEach((c) => { if (!known.has(c.id)) ghost.add(c.id); })));
+    const phoneBad = (p) => { const d = String(p.phone || '').replace(/\D/g, ''); return d && (d.length < 9 || d.length > 11); };
+    const docBad = (p) => /^\d+$/.test(norm(p.doc)) && norm(p.doc).length !== 12;
+    return [
+      ['Trùng số CCCD / hộ chiếu', dupBy((p) => norm(p.doc)), 'Một số giấy tờ gắn cho nhiều người.'],
+      ['Trùng họ tên và ngày sinh', dupBy((p) => (p.name && p.dob ? p.name.normalize('NFC').trim().replace(/\s+/g, ' ').toLocaleLowerCase('vi') + '|' + p.dob : '')), 'Có thể là hồ sơ nhập hai lần.'],
+      ['Số CCCD không đủ 12 số', active.filter(docBad), 'CCCD gồm đúng 12 chữ số.'],
+      ['Số điện thoại bất thường', active.filter(phoneBad), 'Thường là thiếu hoặc thừa số.'],
+      ['Đang làm nhưng chưa có tàu mặc định', active.filter((p) => !p.boatId), ''],
+      ['Mã người trong danh sách chạy tàu không còn hồ sơ', [...ghost].map((id) => ({ id, name: id })), 'Hồ sơ đã bị xoá nhưng vẫn nằm trong danh sách ngày cũ.']
+    ];
+  }
+  function healthCard() {
+    if (!health) healthLoad();
+    const checks = dataChecks();
+    const bad = checks.reduce((n, c) => n + (c[1].length ? 1 : 0), 0);
+    const body = !health || health.loading ? h('p.muted', null, 'Đang đọc…') : health.error ? h('p.note.bad', null, health.error) : (() => {
+      const rows = health.tables.reduce((n, t) => n + t.rows, 0);
+      const dead = health.tables.reduce((n, t) => n + t.deleted, 0);
+      const drive = health.storage ? health.storage.folders.reduce((n, f) => n + f.bytes, 0) : 0;
+      const tile = (n, l) => h('div.stat-tile', null, h('b', null, n), h('span', null, l));
+      return h('div', null,
+        h('div.stat-tiles', null, tile(String(rows), 'Bản ghi đang dùng'), tile(String(dead), 'Dòng đã xoá chờ dọn'), tile(String(health.auditRows), 'Dòng nhật ký'), tile(health.storage ? size(drive) : '–', 'Ảnh và tệp trên Drive')),
+        h('div.scroll-x', null, h('table.cmp', { id: 'healthTables' },
+          h('thead', null, h('tr', null, h('th.left', null, 'Bảng'), h('th.num', null, 'Bản ghi'), h('th.num', null, 'Đã xoá'), h('th.num', null, 'Dung lượng chữ'), h('th.left', null, 'Bản ghi lớn nhất (giới hạn 49.000 ký tự)'))),
+          h('tbody', null, health.tables.filter((t) => t.rows || t.deleted).map((t) => h('tr', null,
+            h('th.name', null, TABLE_NAMES[t.key] || t.key), h('td.num', null, String(t.rows)), h('td.num', null, String(t.deleted)), h('td.num', null, size(t.chars)),
+            h('td', null, `${t.biggest.toLocaleString('vi-VN')} ký tự`, t.biggest > 35000 ? h('span.badge.bad', null, ' Gần đầy') : null)))))),
+        health.storage ? h('div.scroll-x', null, h('table.cmp', { id: 'healthDrive' },
+          h('thead', null, h('tr', null, h('th.left', null, 'Thư mục Drive'), h('th.num', null, 'Số tệp'), h('th.num', null, 'Dung lượng'))),
+          h('tbody', null, health.storage.folders.sort((a, b) => b.bytes - a.bytes).map((f) => h('tr', null, h('th.name', null, f.name), h('td.num', null, String(f.files)), h('td.num', null, size(f.bytes))))))) : h('p.muted', null, 'Dung lượng Drive sẽ hiện sau lần dọn đầu tiên (hằng đêm hoặc bấm nút bên dưới).'),
+        h('p.muted', null, `Tự dọn mỗi đêm: nhật ký quá ${health.policy.auditDays} ngày, dòng xoá quá ${health.policy.tombDays} ngày, sao lưu cũ (giữ ${health.policy.keepDaily} bản gần nhất và 1 bản đầu mỗi tháng trong ${health.policy.keepMonths} tháng). Ảnh danh bạ, bằng cấp và hợp đồng không bị xoá tự động.`),
+        button('Dọn dữ liệu ngay', async () => {
+          if (!(await confirmBox('Dọn dữ liệu ngay', 'Hệ thống sẽ sao lưu rồi xoá các dòng và nhật ký đã quá hạn. Dữ liệu đang dùng không bị ảnh hưởng.', 'Dọn'))) return;
+          try {
+            const r = await Store.call('maintenance.run');
+            toast(`Đã dọn: ${r.tombstones || 0} dòng xoá, ${r.audit || 0} dòng nhật ký, ${r.backupsRemoved || 0} bản sao lưu.`, 'ok');
+            healthLoad();
+          } catch (e) { toast(e.message, 'bad'); }
+        }, '', { id: 'healthRun' }));
+    })();
+    return h('details.card', { id: 'healthCard', open: healthOpen, ontoggle: (e) => { healthOpen = e.target.open; } },
+      h('summary', null, 'Sức khoẻ dữ liệu', bad ? h('span.badge.bad', null, ` ${bad} mục cần rà soát`) : h('span.badge.ok', null, ' Ổn')),
+      body,
+      h('h3.cmp-sub', null, 'Rà soát hồ sơ'),
+      h('ul.rows', { id: 'healthChecks' }, checks.map(([label, list, hint]) => h('li', { class: list.length ? 'has' : '' },
+        h('div', null, h('strong', null, label), hint ? h('div.muted', null, hint) : null, list.length ? h('div.muted', null, list.slice(0, 8).map((p) => p.name).join(', ') + (list.length > 8 ? ` … và ${list.length - 8} người khác` : '')) : null),
+        h('span.badge', { class: list.length ? 'bad' : 'ok' }, list.length ? String(list.length) : 'Ổn')))));
+  }
+
   function logCard() {
     const list = h('div.scroll-x');
     return h('details.card', { ontoggle: async (e) => {
@@ -282,7 +354,7 @@
     }
     // Giữ nguyên khung nạp dữ liệu khi trang vẽ lại để không mất tệp đã chọn.
     importNode = importNode || importCard();
-    root.append(usersCard(), rolesCard(), aiCard(), importNode, boatsCard(), logCard());
+    root.append(usersCard(), rolesCard(), aiCard(), importNode, boatsCard(), healthCard(), logCard());
   };
   Store.on((reason) => {
     if (reason === 'logout') {
@@ -290,6 +362,8 @@
       ai = null;
       importNode = null;
       roleDraft = null;
+      health = null;
+      healthOpen = false;
     }
   });
 })();

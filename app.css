@@ -487,3 +487,15 @@ table.cmp th.name{font-weight:700;white-space:nowrap}table.cmp th.name small{dis
 
 nav.tabs{-webkit-transform:translateZ(0);transform:translateZ(0)}
 nav.tabs.repaint{-webkit-transform:translate3d(0,0,1px);transform:translate3d(0,0,1px)}
+
+.to-top{position:fixed;right:14px;bottom:20px;width:44px;height:44px;min-height:0;border-radius:50%;border:1px solid var(--line);background:#fff;color:var(--brand);font-size:20px;font-weight:700;box-shadow:0 2px 8px rgba(0,0,0,.18);z-index:30;padding:0}
+.to-top[hidden]{display:none}
+@media (max-width:760px){.to-top{bottom:calc(76px + env(safe-area-inset-bottom))}}
+
+/* Dễ đọc bảng dữ liệu */
+table.att th.we,table.att td.we{background-image:linear-gradient(rgba(120,90,100,.07),rgba(120,90,100,.07))}
+table.att th.tday{background:#1d6fb8;color:#fff}table.att td.tday{box-shadow:inset 2px 0 #1d6fb8,inset -2px 0 #1d6fb8}
+table.att tbody tr:hover th.name,table.att tbody tr:hover td:not([class*=" "]){background-color:#f7eef0}
+.textsize{min-height:36px;min-width:40px;padding:0 8px;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--brand);font-weight:700;margin-right:6px}
+body.big-text{font-size:18px}body.big-text table.att th,body.big-text table.att td{font-size:14px}body.big-text table.att td{min-width:36px;padding:6px 3px}
+body.big-text .cal-day .cal-num{font-size:17px}body.big-text table.cmp{font-size:16px}

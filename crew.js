@@ -449,4 +449,5 @@
       (done) => [button(edit ? 'Huỷ' : 'Đóng', done), edit ? button('Lưu hồ sơ', () => save(true), 'primary', { id: 'saveCrew' }) : null],
       { wide: true, onClose: () => (Views.onImage = null) });
   }
+  Views.crew.prefs = { state: filter, keys: ['boat', 'status'] };
 })();

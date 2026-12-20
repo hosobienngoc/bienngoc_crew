@@ -20,6 +20,12 @@
   const mark = (code) => h('b.code', { class: kind(code) }, code);
   const usedCodes = (rows) => C.ATT_CODES.filter(([c]) => rows.some((r) => r.tally[c]));
 
+  /* Tô nhẹ cột cuối tuần và cột hôm nay để dò theo hàng, theo cột dễ hơn. */
+  const dayClass = (k) => {
+    const w = C.weekday(k);
+    return (w === 'Chủ nhật' || w === 'Thứ bảy' ? ' we' : '') + (k === C.todayISO() ? ' tday' : '');
+  };
+
   Views.attendance = function (root) {
     const data = S.view;
     const today = C.todayISO();
@@ -147,7 +153,7 @@
     };
 
     const table = h('table.att', null,
-      h('thead', null, h('tr', null, h('th.name', null, 'Thuyền viên'), keys.map((k) => h('th', { class: C.weekday(k) === 'Chủ nhật' ? 'sun' : '' }, Number(k.slice(8)))), h('th.total.sum', { title: 'Số ngày đã có công không phải nghỉ (gồm tàu đỗ X)' }, 'Tổng công'), h('th.total.sum', { title: 'Số ngày nghỉ: P, PN, BU, RC, RO, Ô, TS, KP' }, 'Tổng nghỉ'), used.map((c) => h('th.total', null, c)))),
+      h('thead', null, h('tr', null, h('th.name', null, 'Thuyền viên'), keys.map((k) => h('th', { class: (C.weekday(k) === 'Chủ nhật' ? 'sun' : '') + dayClass(k), title: C.weekday(k) }, Number(k.slice(8)))), h('th.total.sum', { title: 'Số ngày đã có công không phải nghỉ (gồm tàu đỗ X)' }, 'Tổng công'), h('th.total.sum', { title: 'Số ngày nghỉ: P, PN, BU, RC, RO, Ô, TS, KP' }, 'Tổng nghỉ'), used.map((c) => h('th.total', null, c)))),
       h('tbody', null, rows.map((r, i) => h('tr', null,
         h('th.name', null, h('button.link', { type: 'button', 'data-view': r.p.id, title: 'Xem riêng người này', onclick: () => { filter.one = r.p.id; selected.clear(); App.render(); } }, r.p.name), h('small', null, `${C.primaryRole(r.p)} · ${boatName(r.p.boatId)}`)),
         keys.map((k, j) => {
@@ -156,7 +162,7 @@
           const on = C.employedOn(r.p, k);
           const adj = on ? index.adjust[k + '|' + r.p.id] : null;
           return h('td', {
-            class: tone(r.codes[j]) + (adj ? ' adj' : '') + (moved ? ' moved' : '') + (on ? '' : ' gone'),
+            class: tone(r.codes[j]) + (adj ? ' adj' : '') + (moved ? ' moved' : '') + (on ? '' : ' gone') + dayClass(k),
             'data-cell': edit && on ? `${k}|${r.p.id}` : null,
             title: [moved ? 'Điều động sang ' + boatName(assigned) : '', adj ? 'Sửa tay' + (adj.reason ? ': ' + adj.reason : '') : ''].filter(Boolean).join(' · ') || null,
             onclick: on ? (e) => (edit ? click(i, j, e) : showDetail(i, j)) : null,
@@ -454,4 +460,5 @@
       Store.change({ type: 'adjust.set', date, personId: p.id, code: code.value, reason: reason.value });
     }, 'primary')]);
   }
+  Views.attendance.prefs = { state: filter, keys: ['boat', 'mode', 'diffOnly'] };
 })();

@@ -70,7 +70,9 @@
         h('i', { 'aria-hidden': 'true' }, m.icon), h('span.full', null, m.label), h('span.short', null, m.short || m.label), m.id === 'leave' && pendingCount() && app.canEdit() ? h('b.count', null, pendingCount()) : null, m.id === 'plan' && app.canEdit() && Plan.waiting().length ? h('b.count', null, Plan.waiting().length) : null)));
     root.replaceChildren(...[header(), nav, problems(), main].filter(Boolean));
     try {
+      applyPrefs(app.page);
       Views[app.page](main);
+      savePrefs(app.page);
     } catch (e) {
       // Không để trắng trang: báo lỗi để người dùng chụp gửi lại.
       console.error(e);
@@ -108,11 +110,19 @@
     return ['Đã đồng bộ' + (S.lastSync ? ' ' + new Date(S.lastSync).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }) : ''), 'ok'];
   }
 
+  function toggleBigText() {
+    const on = !document.body.classList.contains('big-text');
+    document.body.classList.toggle('big-text', on);
+    try { localStorage.setItem('bn_bigtext', on ? '1' : '0'); } catch (e) { /* bỏ qua */ }
+  }
+  try { if (localStorage.getItem('bn_bigtext') === '1') document.body.classList.add('big-text'); } catch (e) { /* bỏ qua */ }
+
   function header() {
     const [text, tone] = statusText();
     return h('header.top', null,
       h('div.brand', null, h('img', { src: 'mark.png', alt: '', width: '34', height: '30' }), h('span', null, h('strong', null, 'BIEN NGOC'), h('small', null, 'CRUISES · HALONG BAY'))),
       h('button.sync', { type: 'button', id: 'syncStatus', class: tone, onclick: () => (S.token ? Store.sync() : relogin()), title: 'Bấm để đồng bộ ngay' }, text),
+      h('button.textsize', { type: 'button', id: 'bigText', 'aria-label': 'Chữ to', title: 'Chữ to / chữ thường', onclick: toggleBigText }, 'Aa'),
       h('button.who', { type: 'button', id: 'account', onclick: accountMenu }, S.user.name || S.user.username, h('small', null, C.ROLE_NAMES[S.user.role])));
   }
 
@@ -175,7 +185,7 @@
 
   function accountMenu() {
     modal(S.user.name || S.user.username, h('div.stack', null,
-      h('p.muted', null, `Tài khoản ${S.user.username} · ${C.ROLE_NAMES[S.user.role]} · phiên bản 1.21.4`)),
+      h('p.muted', null, `Tài khoản ${S.user.username} · ${C.ROLE_NAMES[S.user.role]} · phiên bản 1.22.0`)),
     (close) => [
       button('Đổi mật khẩu', () => { close(); changeDialog(); }),
       button('Đăng xuất', async () => {
@@ -305,6 +315,51 @@
    * iPhone: sau khi đóng bộ chọn ngày hoặc bàn phím, Safari đôi khi giữ khung nhìn cũ,
    * làm thanh menu dưới đáy nằm lơ lửng giữa màn hình. Ép trình duyệt tính lại bố cục.
    */
+  /* Nhớ bộ lọc hay dùng (tàu, chế độ xem…) theo từng tài khoản trên máy này. Không lưu tháng và tên tìm kiếm. */
+  const prefsDone = {};
+  const prefKey = (page) => 'bn_pref_' + ((S.user && S.user.username) || '') + '_' + page;
+  function applyPrefs(page) {
+    const pr = Views[page] && Views[page].prefs;
+    const id = prefKey(page);
+    if (!pr || prefsDone[id]) return;
+    prefsDone[id] = true;
+    try {
+      const saved = JSON.parse(localStorage.getItem(id) || '{}');
+      pr.keys.forEach((k) => { if (k in saved && typeof saved[k] === typeof pr.state[k]) pr.state[k] = saved[k]; });
+    } catch (e) { /* bộ nhớ trình duyệt không dùng được */ }
+  }
+  function savePrefs(page) {
+    const pr = Views[page] && Views[page].prefs;
+    if (!pr) return;
+    try {
+      const o = {};
+      pr.keys.forEach((k) => { o[k] = pr.state[k]; });
+      localStorage.setItem(prefKey(page), JSON.stringify(o));
+    } catch (e) { /* bỏ qua */ }
+  }
+
+  /* Phím "/" nhảy tới ô tìm kiếm; nút lên đầu trang hiện khi trang dài. */
+  function conveniences() {
+    addEventListener('keydown', (e) => {
+      const t = e.target;
+      if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (t && (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable)) return;
+      const box = document.querySelector('main input[type=search]');
+      if (box) { e.preventDefault(); box.focus(); box.select(); }
+    });
+    const up = document.createElement('button');
+    up.type = 'button';
+    up.id = 'toTop';
+    up.className = 'to-top';
+    up.textContent = '↑';
+    up.setAttribute('aria-label', 'Lên đầu trang');
+    up.hidden = true;
+    up.addEventListener('click', () => window.scrollTo({ top: 0, behavior: 'smooth' }));
+    document.body.append(up);
+    addEventListener('scroll', () => { up.hidden = window.scrollY < 700; }, { passive: true });
+  }
+  conveniences();
+
   function fixViewport() {
     const nudge = () => {
       const nav = document.querySelector('nav.tabs');

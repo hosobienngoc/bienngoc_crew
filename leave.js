@@ -236,4 +236,5 @@
     await Store.change({ type: 'leave.save', record });
     toast(staff ? 'Đã đăng ký, chờ Điều hành duyệt.' : 'Đã lưu lịch nghỉ.', 'ok');
   }
+  Views.leave.prefs = { state: filter, keys: ['view'] };
 })();
