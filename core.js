@@ -258,6 +258,9 @@
       const i = toISO(c.issued);
       if (e && i && e < i) add('certOrder', 'Hạn bằng trước ngày cấp', 'bad', `${c.type || 'Bằng'} có hạn trước ngày cấp.`);
     }
+    for (const d of p.dependentsList || []) {
+      if (String(d.dob || '').trim() && !toISO(d.dob)) { add('depDob', 'Ngày sinh người phụ thuộc sai định dạng', 'warn', `Người phụ thuộc "${d.name || ''}" cần ngày sinh dd/mm/yyyy.`); break; }
+    }
     return out;
   }
 

@@ -56,7 +56,7 @@
     ['dia chi thuong tru', 'address', 'text'], ['noi o hien tai', 'currentAddress', 'text'], ['noi o khac file tham nien', 'currentAddress', 'text'],
     ['tinh trang hon nhan', 'maritalStatus', 'text'], ['dan toc', 'ethnicity', 'text'], ['trinh do hoc van', 'educationLevel', 'text'], ['chuyen nganh', 'major', 'text'],
     ['so nguoi phu thuoc', 'dependents', 'number'], ['email', 'email', 'text'], ['ma so thue', 'taxCode', 'digits'], ['so so bhxh', 'socialInsurance', 'text'], ['so the bhyt', 'healthInsurance', 'text'],
-    ['so so thuyen vien', 'seamanBook', 'text'], ['han so thuyen vien', 'seamanBookExpiry', 'date'], ['han giay kham suc khoe', 'healthCheckExpiry', 'date'], ['het thu viec', 'probationEnd', 'date'],
+    ['han giay kham suc khoe', 'healthCheckExpiry', 'date'], ['het thu viec', 'probationEnd', 'date'],
     ['nguoi lien he khan cap', 'emergencyName', 'text'], ['quan he', 'emergencyRelation', 'text'], ['dien thoai khan cap', 'emergencyPhone', 'phone'], ['sdt khan cap', 'emergencyPhone', 'phone'],
     ['ngan hang', 'bankName', 'text'], ['so tai khoan', 'bankAccount', 'digits'], ['chu tai khoan', 'bankHolder', 'text'],
     ['ngay vao cong ty', 'hireDate', 'date'],
@@ -65,7 +65,7 @@
   ];
   const LABEL = { name: 'Họ và tên', employeeCode: 'Mã nhân viên', boatId: 'Tàu', roles: 'Chức vụ', gender: 'Giới tính', dob: 'Ngày sinh', doc: 'Số CCCD', docIssueDate: 'Ngày cấp CCCD', docIssuePlace: 'Nơi cấp CCCD', phone: 'Điện thoại',
     nationality: 'Quốc tịch', birthplace: 'Nơi sinh', hometown: 'Quê quán', address: 'Địa chỉ thường trú', currentAddress: 'Nơi ở hiện tại', maritalStatus: 'Hôn nhân', ethnicity: 'Dân tộc', educationLevel: 'Trình độ', major: 'Chuyên ngành',
-    dependents: 'Người phụ thuộc', area: 'Khu vực', email: 'Email', taxCode: 'Mã số thuế', socialInsurance: 'Số sổ BHXH', healthInsurance: 'Số thẻ BHYT', seamanBook: 'Sổ thuyền viên', seamanBookExpiry: 'Hạn sổ thuyền viên', healthCheckExpiry: 'Hạn khám sức khoẻ',
+    dependents: 'Người phụ thuộc', area: 'Khu vực', email: 'Email', taxCode: 'Mã số thuế', socialInsurance: 'Số sổ BHXH', healthInsurance: 'Số thẻ BHYT', healthCheckExpiry: 'Hạn khám sức khoẻ',
     probationEnd: 'Hết thử việc', emergencyName: 'Liên hệ khẩn cấp', emergencyRelation: 'Quan hệ', emergencyPhone: 'SĐT khẩn cấp', bankName: 'Ngân hàng', bankAccount: 'Số tài khoản', bankHolder: 'Chủ tài khoản', hireDate: 'Ngày vào công ty',
     certNumber: 'Số bằng thuyền viên', certExpiry: 'Hạn bằng thuyền viên' };
 

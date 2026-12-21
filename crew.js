@@ -15,7 +15,7 @@
     ['contractNumber', 'Số hợp đồng', (p) => !has(p.contractNumber)], ['contractStart', 'Ngày bắt đầu hợp đồng', (p) => !has(p.contractStart)],
     ['contractEnd', 'Hạn hợp đồng', (p) => has(p.contractType) && p.contractType !== 'indefinite' && !has(p.contractEnd)],
     ['taxCode', 'Mã số thuế', (p) => !has(p.taxCode)], ['socialInsurance', 'Số sổ BHXH', (p) => !has(p.socialInsurance)],
-    ['seamanBook', 'Sổ thuyền viên', (p) => !has(p.seamanBook)], ['emergencyPhone', 'Liên hệ khẩn cấp', (p) => !has(p.emergencyPhone)],
+    ['emergencyPhone', 'Liên hệ khẩn cấp', (p) => !has(p.emergencyPhone)],
     ['certificates', 'Bằng cấp', (p) => !(p.certificates || []).length],
     ['certExpiry', 'Bằng chưa có ngày hết hạn', (p) => (p.certificates || []).some((c) => !has(c.expiry))],
   ];
@@ -23,7 +23,7 @@
 
   /* Các giấy tờ có hạn của một người: hợp đồng có thời hạn và từng bằng. */
   /* Các mốc hạn bổ sung trong hồ sơ nhân sự. */
-  const DATE_FIELDS = [['seamanBookExpiry', 'Sổ thuyền viên'], ['healthCheckExpiry', 'Khám sức khoẻ'], ['probationEnd', 'Hết thử việc']];
+  const DATE_FIELDS = [['healthCheckExpiry', 'Khám sức khoẻ'], ['probationEnd', 'Hết thử việc']];
 
   function deadlines(p, today) {
     const out = [];
@@ -34,19 +34,30 @@
   }
 
   /* Các nhóm thông tin nhân sự bổ sung: [khoá, nhãn, loại nhập, gợi ý]. */
+  /* Các nhóm thông tin trong hồ sơ. Loại ô: (trống) chữ, 'date', 'dob', 'numeric', 'tel', 'email', 'textarea', mảng chữ = danh sách chọn, hàm = danh sách chọn [[giá trị, nhãn]]. */
   const SECTIONS = [
-    ['Thông tin cá nhân bổ sung', [
-      ['maritalStatus', 'Tình trạng hôn nhân', ['', 'Độc thân', 'Đã kết hôn', 'Đã ly hôn', 'Khác']], ['ethnicity', 'Dân tộc'],
-      ['educationLevel', 'Trình độ học vấn', ['', 'THCS', 'THPT', 'Trung cấp', 'Cao đẳng', 'Đại học', 'Sau đại học']], ['major', 'Chuyên ngành'], ['dependents', 'Số người phụ thuộc', 'number'],
-      ['email', 'Email', 'email'], ['currentAddress', 'Nơi ở hiện tại']]],
-    ['Giấy tờ, bảo hiểm và thuế', [
-      ['docIssueDate', 'Ngày cấp CCCD', 'date'], ['docIssuePlace', 'Nơi cấp CCCD'], ['taxCode', 'Mã số thuế cá nhân'],
-      ['socialInsurance', 'Số sổ BHXH'], ['healthInsurance', 'Số thẻ BHYT'], ['seamanBook', 'Số sổ thuyền viên'],
-      ['seamanBookExpiry', 'Hạn sổ thuyền viên', 'date'], ['healthCheckExpiry', 'Hạn giấy khám sức khoẻ', 'date'], ['probationEnd', 'Hết thử việc', 'date']]],
-    ['Liên hệ khẩn cấp', [['emergencyName', 'Họ tên người liên hệ'], ['emergencyRelation', 'Quan hệ'], ['emergencyPhone', 'Điện thoại', 'tel']]],
-    ['Tài khoản ngân hàng (chỉ Quản trị và Điều hành thấy)', [['bankName', 'Ngân hàng'], ['bankAccount', 'Số tài khoản', 'numeric'], ['bankHolder', 'Chủ tài khoản']]],
+    { title: 'Thông tin cá nhân', open: true, fields: [
+      ['dob', 'Ngày sinh', 'dob'], ['gender', 'Giới tính', [['', '—'], ['Nam', 'Nam'], ['Nữ', 'Nữ']]], ['nationality', 'Quốc tịch'], ['ethnicity', 'Dân tộc'],
+      ['maritalStatus', 'Tình trạng hôn nhân', ['', 'Độc thân', 'Đã kết hôn', 'Đã ly hôn', 'Khác']], ['birthplace', 'Nơi sinh'], ['hometown', 'Quê quán'],
+      ['educationLevel', 'Trình độ học vấn', ['', 'THCS', 'THPT', 'Trung cấp', 'Cao đẳng', 'Đại học', 'Sau đại học']], ['major', 'Chuyên ngành']] },
+    { title: 'Giấy tờ tuỳ thân và liên hệ', open: true, fields: [
+      ['doc', 'Số CCCD', 'numeric'], ['docIssueDate', 'Ngày cấp CCCD', 'date'], ['docIssuePlace', 'Nơi cấp CCCD'],
+      ['phone', 'Điện thoại', 'tel'], ['email', 'Email', 'email'], ['address', 'Địa chỉ thường trú'], ['currentAddress', 'Nơi ở hiện tại']] },
+    { title: 'Việc làm và hợp đồng', fields: [
+      ['employmentStatus', 'Trạng thái', () => Object.entries(C.EMPLOYMENT)], ['department', 'Vị trí theo hợp đồng', () => [['', '—'], ...C.DEPARTMENTS.map((r) => [r, r])]],
+      ['hireDate', 'Ngày bắt đầu làm', 'date'], ['probationEnd', 'Hết thử việc', 'date'], ['terminationDate', 'Ngày nghỉ việc', 'date', 'Từ ngày này không còn tính công'],
+      ['contractType', 'Loại hợp đồng', [['', 'Chưa xác định'], ['fixed', 'Có thời hạn'], ['indefinite', 'Không xác định thời hạn'], ['probation', 'Thử việc'], ['seasonal', 'Thời vụ']]],
+      ['contractNumber', 'Số hợp đồng'], ['contractSigned', 'Ngày ký', 'date'], ['contractStart', 'Bắt đầu hợp đồng', 'date'], ['contractEnd', 'Hết hạn hợp đồng', 'date'],
+      ['employmentNotes', 'Ghi chú', 'textarea']] },
+    { title: 'Bảo hiểm, thuế và sức khoẻ', fields: [
+      ['socialInsurance', 'Số sổ BHXH'], ['healthInsurance', 'Số thẻ BHYT'], ['taxCode', 'Mã số thuế cá nhân'], ['healthCheckExpiry', 'Hạn giấy khám sức khoẻ', 'date']] },
+    { title: 'Liên hệ khẩn cấp', fields: [['emergencyName', 'Họ tên người liên hệ'], ['emergencyRelation', 'Quan hệ'], ['emergencyPhone', 'Điện thoại', 'tel']] },
+    { title: 'Tài khoản ngân hàng (chỉ Quản trị và Điều hành thấy)', fields: [['bankName', 'Ngân hàng'], ['bankAccount', 'Số tài khoản', 'numeric'], ['bankHolder', 'Chủ tài khoản']] },
   ];
+  const FIELD_ID = { dob: 'fDob', doc: 'fDoc', hometown: 'fHometown', address: 'fAddress' };
+  const DEP_RELATIONS = ['Con', 'Vợ / chồng', 'Bố', 'Mẹ', 'Khác'];
   const openSections = new Set();
+  const closedSections = new Set();
 
   const MAX_SIDE = 1800;
 
@@ -278,7 +289,6 @@
     let ocrTarget = null;
     let reading = false; // đang tải và đọc hợp đồng
     let openCerts = (p.certificates || []).length > 0; // mở sẵn nếu hồ sơ đã có bằng cấp
-    let openWork = false; // mở sẵn mục Việc làm và hợp đồng sau khi điền
 
     const bind = (obj, key, attrs) => h('input', Object.assign({ value: obj[key] || '', disabled: !edit, oninput: (e) => { obj[key] = e.target.value; dirty = true; } }, attrs));
     const sel = (obj, key, options, label) => select({ disabled: !edit, 'aria-label': label, onchange: (e) => { obj[key] = e.target.value; dirty = true; } }, options, obj[key] || '');
@@ -300,26 +310,14 @@
         problems.length ? h('div.note.warn', { id: 'validBox' }, h('strong', null, 'Cần kiểm tra lại: '), h('ul.notes-list', null, problems.map((x) => h('li', null, badge(x.label, x.level === 'bad' ? 'bad' : 'warn'), ' ' + x.msg)))) : null,
         h('div.grid3', null,
           field('Họ và tên *', bind(p, 'name', { id: 'fName' })),
-          field('Chức vụ *', select({ id: 'fRole', disabled: !edit, onchange: (e) => { p.primaryRole = e.target.value; p.concurrentRoles = p.concurrentRoles.filter((r) => r !== p.primaryRole); dirty = true; draw(); } }, [['', '— Chọn —'], ...C.REPORT_ROLES.map((r) => [r, r])], p.primaryRole)),
-          field('Khu vực', select({ id: 'fArea', disabled: !edit, onchange: (e) => { p.area = e.target.value; if (!C.isBoatCrew(p)) p.boatId = ''; dirty = true; draw(); } }, [['', 'Chưa chọn'], ...C.AREAS.map((a) => [a.id, a.name])], (C.areaOf(p) || {}).id || '')),
           field('Mã nhân viên', h('div.inline', null, bind(p, 'employeeCode', { id: 'f_employeeCode', placeholder: 'Để trống: tự cấp ' + (nextCodeFor(p) || '') }),
             edit && !has(p.employeeCode) && nextCodeFor(p) ? button('Cấp mã ' + nextCodeFor(p), () => { p.employeeCode = nextCodeFor(p); dirty = true; draw(); }, '', { id: 'giveCode' }) : null),
             has(p.employeeCode) ? 'Có thể sửa tay (dạng VP 16, TDL 49); không được trùng người khác.' : 'Chưa có mã: bấm nút để cấp mã kế tiếp, hoặc tự gõ.'),
+          field('Khu vực', select({ id: 'fArea', disabled: !edit, onchange: (e) => { p.area = e.target.value; if (!C.isBoatCrew(p)) p.boatId = ''; dirty = true; draw(); } }, [['', 'Chưa chọn'], ...C.AREAS.map((a) => [a.id, a.name])], (C.areaOf(p) || {}).id || '')),
           C.isBoatCrew(p) ? field('Tàu mặc định *', select({ id: 'fBoat', disabled: !edit, onchange: (e) => { p.boatId = e.target.value; dirty = true; } }, [['', 'Chưa phân tàu'], ...data.boats.map((b) => [b.id, b.name])], p.boatId)) : null,
-          field('Ngày sinh', bind(p, 'dob', { placeholder: 'dd/mm/yyyy', id: 'fDob' })),
-          field('Số CCCD', bind(p, 'doc', { inputmode: 'numeric', id: 'fDoc' })),
-          field('Giới tính', sel(p, 'gender', [['', '—'], ['Nam', 'Nam'], ['Nữ', 'Nữ']], 'Giới tính')),
-          field('Quốc tịch', bind(p, 'nationality')),
-          field('Nơi sinh', bind(p, 'birthplace')),
-          field('Quê quán', bind(p, 'hometown', { id: 'fHometown' })),
-          field('Địa chỉ thường trú', bind(p, 'address', { id: 'fAddress' })),
-          field('Điện thoại', bind(p, 'phone', { inputmode: 'tel' }))),
-        ...SECTIONS.map(([title, fields]) => h('details', { open: openSections.has(title), ontoggle: (e) => { if (e.target.open) openSections.add(title); else openSections.delete(title); } },
-          h('summary', null, title, fields.some(([k]) => has(p[k])) ? h('span.badge.ok', null, ` ${fields.filter(([k]) => has(p[k])).length}/${fields.length}`) : h('span.muted', null, ' chưa nhập')),
-          h('div.grid3', null, fields.map(([k, label, kind]) => field(label, Array.isArray(kind)
-            ? sel(p, k, kind.map((v) => [v, v || '—']), label)
-            : bind(p, k, kind === 'numeric' || kind === 'tel' ? { inputmode: kind, id: 'f_' + k } : { type: kind || 'text', id: 'f_' + k })))))),
+          field('Chức vụ *', select({ id: 'fRole', disabled: !edit, onchange: (e) => { p.primaryRole = e.target.value; p.concurrentRoles = p.concurrentRoles.filter((r) => r !== p.primaryRole); dirty = true; draw(); } }, [['', '— Chọn —'], ...C.REPORT_ROLES.map((r) => [r, r])], p.primaryRole))),
         h('fieldset', null, h('legend', null, 'Chức vụ kiêm nhiệm'), concurrent),
+        ...SECTIONS.slice(0, 3).map(section),
         h('details', { open: openCerts, id: 'certsBox', ontoggle: (e) => (openCerts = e.target.open) },
           h('summary', null, 'Bằng cấp / chứng chỉ', (p.certificates || []).length ? h('span.badge.ok', null, ` ${p.certificates.length}`) : h('span.muted', null, ' chưa nhập')), certs,
           edit ? button('+ Thêm bằng cấp', () => {
@@ -330,18 +328,49 @@
             draw();
           }, '', { id: 'addCert' }) : null,
           existing ? looseImages() : null),
-        h('details', { open: openWork, ontoggle: (e) => (openWork = e.target.open) }, h('summary', null, 'Việc làm và hợp đồng'), h('div.grid3', null,
-          field('Trạng thái', sel(p, 'employmentStatus', Object.entries(C.EMPLOYMENT), 'Trạng thái')),
-          field('Vị trí theo hợp đồng', sel(p, 'department', [['', '—'], ...C.DEPARTMENTS.map((r) => [r, r])], 'Vị trí theo hợp đồng')),
-          field('Ngày bắt đầu làm', bind(p, 'hireDate', { type: 'date' })),
-          field('Ngày nghỉ việc', bind(p, 'terminationDate', { type: 'date' }), 'Từ ngày này không còn tính công'),
-          field('Loại hợp đồng', sel(p, 'contractType', [['', 'Chưa xác định'], ['fixed', 'Có thời hạn'], ['indefinite', 'Không xác định thời hạn'], ['probation', 'Thử việc'], ['seasonal', 'Thời vụ']], 'Loại hợp đồng')),
-          field('Số hợp đồng', bind(p, 'contractNumber')),
-          field('Ngày ký', bind(p, 'contractSigned', { type: 'date' })),
-          field('Bắt đầu hợp đồng', bind(p, 'contractStart', { type: 'date' })),
-          field('Hết hạn hợp đồng', bind(p, 'contractEnd', { type: 'date' })),
-          field('Ghi chú', h('textarea', { rows: 2, disabled: !edit, value: p.employmentNotes || '', oninput: (e) => { p.employmentNotes = e.target.value; dirty = true; } })))));
+        section(SECTIONS[3]),
+        dependentsBox(),
+        ...SECTIONS.slice(4).map(section));
     };
+
+    /* Một nhóm thông tin: mở/đóng được, ghi nhớ trạng thái, hiện số ô đã nhập. */
+    function section({ title, fields, open }) {
+      const filled = fields.filter(([k]) => has(p[k])).length;
+      const control = ([k, label, kind, hint]) => {
+        const id = FIELD_ID[k] || 'f_' + k;
+        let ctl;
+        if (Array.isArray(kind) || typeof kind === 'function') {
+          const opts = (typeof kind === 'function' ? kind() : kind).map((o) => (Array.isArray(o) ? o : [o, o || '—']));
+          ctl = select({ id, disabled: !edit, 'aria-label': label, onchange: (e) => { p[k] = e.target.value; dirty = true; } }, opts, p[k] || '');
+        } else if (kind === 'textarea') ctl = h('textarea', { id, rows: 2, disabled: !edit, value: p[k] || '', oninput: (e) => { p[k] = e.target.value; dirty = true; } });
+        else if (kind === 'date' || kind === 'email') ctl = bind(p, k, { id, type: kind });
+        else if (kind === 'dob') ctl = bind(p, k, { id, placeholder: 'dd/mm/yyyy' });
+        else if (kind === 'numeric' || kind === 'tel') ctl = bind(p, k, { id, inputmode: kind });
+        else ctl = bind(p, k, { id });
+        return field(label, ctl, hint);
+      };
+      return h('details', { open: openSections.has(title) || (open && !closedSections.has(title)), ontoggle: (e) => { if (e.target.open) { openSections.add(title); closedSections.delete(title); } else { openSections.delete(title); closedSections.add(title); } } },
+        h('summary', null, title, filled ? h('span.badge.ok', null, ` ${filled}/${fields.length}`) : h('span.muted', null, ' chưa nhập')),
+        h('div.grid3', null, fields.map(control)));
+    }
+
+    /* Người phụ thuộc: số lượng và danh sách từng người (tên, ngày sinh, giới tính). */
+    function dependentsBox() {
+      const list = (p.dependentsList = p.dependentsList || []);
+      const title = 'Người phụ thuộc';
+      const count = Number(p.dependents) || 0;
+      const row = (d, i) => h('div.dep-row', { 'data-dep': i },
+        field('Họ và tên', h('input', { value: d.name || '', disabled: !edit, 'aria-label': 'Họ tên người phụ thuộc', 'data-dep-name': i, oninput: (e) => { d.name = e.target.value; dirty = true; } })),
+        field('Ngày sinh', h('input', { value: d.dob || '', placeholder: 'dd/mm/yyyy', disabled: !edit, 'aria-label': 'Ngày sinh', 'data-dep-dob': i, oninput: (e) => { d.dob = e.target.value; dirty = true; } })),
+        field('Giới tính', select({ disabled: !edit, 'aria-label': 'Giới tính', 'data-dep-gender': i, onchange: (e) => { d.gender = e.target.value; dirty = true; } }, [['', '—'], ['Nam', 'Nam'], ['Nữ', 'Nữ']], d.gender || '')),
+        field('Quan hệ', select({ disabled: !edit, 'aria-label': 'Quan hệ', 'data-dep-rel': i, onchange: (e) => { d.relation = e.target.value; dirty = true; } }, [['', '—'], ...DEP_RELATIONS.map((r) => [r, r])], d.relation || '')),
+        edit ? button('Xoá', () => { list.splice(i, 1); dirty = true; draw(); }, 'ghost danger', { 'aria-label': 'Xoá người phụ thuộc' }) : null);
+      return h('details', { open: openSections.has(title) || list.length > 0 && !closedSections.has(title), id: 'depBox', ontoggle: (e) => { if (e.target.open) { openSections.add(title); closedSections.delete(title); } else { openSections.delete(title); closedSections.add(title); } } },
+        h('summary', null, title, list.length || count ? h('span.badge.ok', null, ` ${list.length}/${count || list.length}`) : h('span.muted', null, ' chưa nhập')),
+        h('div.grid3', null, field('Số người phụ thuộc', bind(p, 'dependents', { id: 'f_dependents', inputmode: 'numeric' }), list.length && count !== list.length ? `Đã nhập chi tiết ${list.length} người` : 'Tổng số người đã đăng ký phụ thuộc')),
+        ...list.map(row),
+        edit ? button('+ Thêm người phụ thuộc', () => { list.push({ id: Store.newId('dep'), name: '', dob: '', gender: '', relation: '' }); dirty = true; openSections.add(title); closedSections.delete(title); draw(); }, '', { id: 'addDep' }) : null);
+    }
 
     /* ---------- Tệp hợp đồng lao động ---------- */
     function contractBox() {
@@ -444,7 +473,8 @@
         for (const r of rows.filter((x) => x.on)) p[r.k] = values[r.k];
         p.concurrentRoles = p.concurrentRoles.filter((x) => x !== p.primaryRole);
         dirty = true;
-        openWork = true;
+        openSections.add('Việc làm và hợp đồng');
+        closedSections.delete('Việc làm và hợp đồng');
         close();
         draw();
         toast('Đã điền. Kiểm tra lại rồi bấm Lưu hồ sơ.', 'ok');
@@ -550,6 +580,8 @@
         toast('Hãy chọn tàu mặc định.', 'bad');
         return false;
       }
+      p.dependentsList = (p.dependentsList || []).filter((d) => has(d.name) || has(d.dob));
+      if (p.dependentsList.length && !has(p.dependents)) p.dependents = String(p.dependentsList.length);
       if (!has(p.employeeCode)) p.employeeCode = nextCodeFor(p);
       if (has(p.employeeCode)) {
         const same = S.view.crew.filter((x) => x.id !== p.id && String(x.employeeCode || '').trim().toUpperCase() === p.employeeCode.trim().toUpperCase());
