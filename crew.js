@@ -302,7 +302,9 @@
           field('Họ và tên *', bind(p, 'name', { id: 'fName' })),
           field('Chức vụ *', select({ id: 'fRole', disabled: !edit, onchange: (e) => { p.primaryRole = e.target.value; p.concurrentRoles = p.concurrentRoles.filter((r) => r !== p.primaryRole); dirty = true; draw(); } }, [['', '— Chọn —'], ...C.REPORT_ROLES.map((r) => [r, r])], p.primaryRole)),
           field('Khu vực', select({ id: 'fArea', disabled: !edit, onchange: (e) => { p.area = e.target.value; if (!C.isBoatCrew(p)) p.boatId = ''; dirty = true; draw(); } }, [['', 'Chưa chọn'], ...C.AREAS.map((a) => [a.id, a.name])], (C.areaOf(p) || {}).id || '')),
-          field('Mã nhân viên', bind(p, 'employeeCode', { id: 'f_employeeCode', placeholder: existing ? '' : 'Để trống: tự cấp ' + (nextCodeFor(p) || '') }), existing ? '' : 'Mã mới tự cấp theo khu vực khi lưu'),
+          field('Mã nhân viên', h('div.inline', null, bind(p, 'employeeCode', { id: 'f_employeeCode', placeholder: 'Để trống: tự cấp ' + (nextCodeFor(p) || '') }),
+            edit && !has(p.employeeCode) && nextCodeFor(p) ? button('Cấp mã ' + nextCodeFor(p), () => { p.employeeCode = nextCodeFor(p); dirty = true; draw(); }, '', { id: 'giveCode' }) : null),
+            has(p.employeeCode) ? 'Có thể sửa tay (dạng VP 16, TDL 49); không được trùng người khác.' : 'Chưa có mã: bấm nút để cấp mã kế tiếp, hoặc tự gõ.'),
           C.isBoatCrew(p) ? field('Tàu mặc định *', select({ id: 'fBoat', disabled: !edit, onchange: (e) => { p.boatId = e.target.value; dirty = true; } }, [['', 'Chưa phân tàu'], ...data.boats.map((b) => [b.id, b.name])], p.boatId)) : null,
           field('Ngày sinh', bind(p, 'dob', { placeholder: 'dd/mm/yyyy', id: 'fDob' })),
           field('Số CCCD', bind(p, 'doc', { inputmode: 'numeric', id: 'fDoc' })),
@@ -548,7 +550,7 @@
         toast('Hãy chọn tàu mặc định.', 'bad');
         return false;
       }
-      if (!existing && !has(p.employeeCode)) p.employeeCode = nextCodeFor(p);
+      if (!has(p.employeeCode)) p.employeeCode = nextCodeFor(p);
       if (has(p.employeeCode)) {
         const same = S.view.crew.filter((x) => x.id !== p.id && String(x.employeeCode || '').trim().toUpperCase() === p.employeeCode.trim().toUpperCase());
         if (same.length) {

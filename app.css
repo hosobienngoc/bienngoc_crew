@@ -501,3 +501,4 @@ body.big-text{font-size:18px}body.big-text table.att th,body.big-text table.att 
 body.big-text .cal-day .cal-num{font-size:17px}body.big-text table.cmp{font-size:16px}
 .hr-items{margin:8px 0;max-height:46vh;overflow:auto}.hr-item{display:block;padding:8px 10px}.hr-changes{display:flex;flex-direction:column;gap:2px;margin:4px 0 2px 22px}.hr-change{font-size:13px}.hr-warn{font-size:12px;margin-left:22px}
 table.cmp td.bad{color:var(--bad,#b3261e);font-weight:700}
+.field .inline{display:flex;gap:8px;align-items:center}.field .inline input{flex:1;min-width:0}
