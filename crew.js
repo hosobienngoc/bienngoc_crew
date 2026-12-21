@@ -285,6 +285,7 @@
     p.primaryRole = C.primaryRole(p);
     p.concurrentRoles = C.qualifications(p).filter((r) => r !== p.primaryRole);
     p.certificates = p.certificates || [];
+    const codeLocked = !!(existing && has(existing.employeeCode));
     let dirty = false;
     let ocrTarget = null;
     let reading = false; // đang tải và đọc hợp đồng
@@ -307,12 +308,12 @@
       const problems = C.checkCrew(p);
       body.replaceChildren(
         contractBox(),
-        problems.length ? h('div.note.warn', { id: 'validBox' }, h('strong', null, 'Cần kiểm tra lại: '), h('ul.notes-list', null, problems.map((x) => h('li', null, badge(x.label, x.level === 'bad' ? 'bad' : 'warn'), ' ' + x.msg)))) : null,
-        h('div.grid3', null,
+        problems.length ? h('div.note.warn', { id: 'validBox' }, h('strong', null, 'Cần kiểm tra lại: '), h('ul.notes-list', null, problems.map((x) => h('li', null, badge(x.label, x.level === 'bad' ? 'bad' : 'warn'), ' ' + x.msg)))) : document.createComment(''),
+        h('div.grid5', null,
+          field('Mã nhân viên', h('div.inline', null, h('input', { id: 'f_employeeCode', value: p.employeeCode || '', disabled: !edit || codeLocked, readOnly: codeLocked, placeholder: 'Tự cấp ' + (nextCodeFor(p) || ''), oninput: (e) => { p.employeeCode = e.target.value; dirty = true; } }),
+            edit && !has(p.employeeCode) && nextCodeFor(p) ? button('Cấp ' + nextCodeFor(p), () => { p.employeeCode = nextCodeFor(p); dirty = true; draw(); }, '', { id: 'giveCode' }) : null),
+            codeLocked ? 'Đã lưu, không sửa được' : 'Dạng VP 16, TDL 49; không trùng'),
           field('Họ và tên *', bind(p, 'name', { id: 'fName' })),
-          field('Mã nhân viên', h('div.inline', null, bind(p, 'employeeCode', { id: 'f_employeeCode', placeholder: 'Để trống: tự cấp ' + (nextCodeFor(p) || '') }),
-            edit && !has(p.employeeCode) && nextCodeFor(p) ? button('Cấp mã ' + nextCodeFor(p), () => { p.employeeCode = nextCodeFor(p); dirty = true; draw(); }, '', { id: 'giveCode' }) : null),
-            has(p.employeeCode) ? 'Có thể sửa tay (dạng VP 16, TDL 49); không được trùng người khác.' : 'Chưa có mã: bấm nút để cấp mã kế tiếp, hoặc tự gõ.'),
           field('Khu vực', select({ id: 'fArea', disabled: !edit, onchange: (e) => { p.area = e.target.value; if (!C.isBoatCrew(p)) p.boatId = ''; dirty = true; draw(); } }, [['', 'Chưa chọn'], ...C.AREAS.map((a) => [a.id, a.name])], (C.areaOf(p) || {}).id || '')),
           C.isBoatCrew(p) ? field('Tàu mặc định *', select({ id: 'fBoat', disabled: !edit, onchange: (e) => { p.boatId = e.target.value; dirty = true; } }, [['', 'Chưa phân tàu'], ...data.boats.map((b) => [b.id, b.name])], p.boatId)) : null,
           field('Chức vụ *', select({ id: 'fRole', disabled: !edit, onchange: (e) => { p.primaryRole = e.target.value; p.concurrentRoles = p.concurrentRoles.filter((r) => r !== p.primaryRole); dirty = true; draw(); } }, [['', '— Chọn —'], ...C.REPORT_ROLES.map((r) => [r, r])], p.primaryRole))),

@@ -503,3 +503,4 @@ body.big-text .cal-day .cal-num{font-size:17px}body.big-text table.cmp{font-size
 table.cmp td.bad{color:var(--bad,#b3261e);font-weight:700}
 .field .inline{display:flex;gap:8px;align-items:center}.field .inline input{flex:1;min-width:0}
 .dep-row{display:grid;grid-template-columns:2fr 1fr 1fr 1fr auto;gap:10px;align-items:end;margin:8px 0;padding:10px;border:1px solid var(--line,#e3d6d6);border-radius:10px}.dep-row .field{margin:0}@media(max-width:700px){.dep-row{grid-template-columns:1fr 1fr}.dep-row .field:first-child{grid-column:1/-1}}
+.grid5{display:grid;grid-template-columns:1.1fr 1.6fr 1fr 1.2fr 1.2fr;gap:8px}.grid5 .field small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}@media(max-width:900px){.grid5{grid-template-columns:repeat(auto-fill,minmax(190px,1fr))}}
