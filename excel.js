@@ -423,13 +423,13 @@
 
   const DIRECTORY_HEADERS = ['Mã hồ sơ', 'Tàu mặc định', 'Họ và tên', 'Chức danh có thể đảm nhiệm', 'Ngày sinh', 'Số CCCD', 'Số bằng thuyền viên', 'Ngày hết hạn bằng', 'Giới tính', 'Quốc tịch', 'Nơi sinh', 'Quê quán', 'Địa chỉ thường trú', 'Điện thoại',
     'Mã nhân viên', 'Tình trạng hôn nhân', 'Dân tộc', 'Trình độ học vấn', 'Chuyên ngành', 'Số người phụ thuộc', 'Email', 'Nơi ở hiện tại', 'Ngày cấp CCCD', 'Nơi cấp CCCD', 'Mã số thuế', 'Số sổ BHXH', 'Số thẻ BHYT',
-    'Số sổ thuyền viên', 'Hạn sổ thuyền viên', 'Hạn giấy khám sức khoẻ', 'Hết thử việc', 'Người liên hệ khẩn cấp', 'Quan hệ', 'Điện thoại khẩn cấp', 'Ngân hàng', 'Số tài khoản', 'Chủ tài khoản'];
+    'Số sổ thuyền viên', 'Hạn sổ thuyền viên', 'Hạn giấy khám sức khoẻ', 'Hết thử việc', 'Người liên hệ khẩn cấp', 'Quan hệ', 'Điện thoại khẩn cấp', 'Ngân hàng', 'Số tài khoản', 'Chủ tài khoản', 'Khu vực'];
   function directory(people) {
     const rows = [DIRECTORY_HEADERS, ...people.map((p) => {
       const cert = C.certFor(p, C.primaryRole(p));
       return [p.id, p.boatId, p.name, C.qualifications(p).join(', '), p.dob, p.doc, cert.number, cert.expiry, p.gender, p.nationality, p.birthplace, p.hometown, p.address, p.phone,
         p.employeeCode, p.maritalStatus, p.ethnicity, p.educationLevel, p.major, p.dependents, p.email, p.currentAddress, p.docIssueDate, p.docIssuePlace, p.taxCode, p.socialInsurance, p.healthInsurance,
-        p.seamanBook, p.seamanBookExpiry, p.healthCheckExpiry, p.probationEnd, p.emergencyName, p.emergencyRelation, p.emergencyPhone, p.bankName, p.bankAccount, p.bankHolder];
+        p.seamanBook, p.seamanBookExpiry, p.healthCheckExpiry, p.probationEnd, p.emergencyName, p.emergencyRelation, p.emergencyPhone, p.bankName, p.bankAccount, p.bankHolder, (C.areaOf(p) || {}).name || ''];
     })];
     return workbook([{ name: 'Danh sach thuyen vien', rows, widths: [23] }]);
   }

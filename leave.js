@@ -34,7 +34,7 @@
     const today = C.todayISO();
     const crewById = C.indexBy(data.crew);
     const boatName = (id) => data.boats.find((b) => b.id === id)?.name || '';
-    const mine = (p) => role !== 'staff' || p.boatId === S.user.boatId;
+    const mine = (p) => C.isBoatCrew(p) && (role !== 'staff' || p.boatId === S.user.boatId);
     const canWrite = role !== 'manager';
     form.from = form.from || today;
     form.to = form.to || form.from;

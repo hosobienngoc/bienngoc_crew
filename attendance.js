@@ -36,7 +36,7 @@
     const staff = S.user.role === 'staff';
     const q = filter.q.trim().toLocaleLowerCase('vi');
     const scope = C.sortPeople(data.crew.filter((p) =>
-      (!filter.boat || p.boatId === filter.boat) && (C.isWorking(p) || keys.some((k) => C.attendanceCode(index, k, p)))), data.boats);
+      C.isBoatCrew(p) && (!filter.boat || p.boatId === filter.boat) && (C.isWorking(p) || keys.some((k) => C.attendanceCode(index, k, p)))), data.boats);
     if (filter.one && !scope.some((p) => p.id === filter.one)) filter.one = '';
     const exportRoles = async () => {
       try {

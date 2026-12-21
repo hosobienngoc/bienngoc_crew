@@ -61,11 +61,11 @@
     ['ngan hang', 'bankName', 'text'], ['so tai khoan', 'bankAccount', 'digits'], ['chu tai khoan', 'bankHolder', 'text'],
     ['ngay vao cong ty', 'hireDate', 'date'],
     ['so bang thuyen vien', 'certNumber', 'text'], ['ngay het han bang', 'certExpiry', 'date'], ['han bang thuyen vien', 'certExpiry', 'date'],
-    ['tinh trang', 'status', 'status'],
+    ['tinh trang', 'status', 'status'], ['bo phan', 'area', 'area'], ['khu vuc', 'area', 'area'],
   ];
   const LABEL = { name: 'Họ và tên', employeeCode: 'Mã nhân viên', boatId: 'Tàu', roles: 'Chức vụ', gender: 'Giới tính', dob: 'Ngày sinh', doc: 'Số CCCD', docIssueDate: 'Ngày cấp CCCD', docIssuePlace: 'Nơi cấp CCCD', phone: 'Điện thoại',
     nationality: 'Quốc tịch', birthplace: 'Nơi sinh', hometown: 'Quê quán', address: 'Địa chỉ thường trú', currentAddress: 'Nơi ở hiện tại', maritalStatus: 'Hôn nhân', ethnicity: 'Dân tộc', educationLevel: 'Trình độ', major: 'Chuyên ngành',
-    dependents: 'Người phụ thuộc', email: 'Email', taxCode: 'Mã số thuế', socialInsurance: 'Số sổ BHXH', healthInsurance: 'Số thẻ BHYT', seamanBook: 'Sổ thuyền viên', seamanBookExpiry: 'Hạn sổ thuyền viên', healthCheckExpiry: 'Hạn khám sức khoẻ',
+    dependents: 'Người phụ thuộc', area: 'Khu vực', email: 'Email', taxCode: 'Mã số thuế', socialInsurance: 'Số sổ BHXH', healthInsurance: 'Số thẻ BHYT', seamanBook: 'Sổ thuyền viên', seamanBookExpiry: 'Hạn sổ thuyền viên', healthCheckExpiry: 'Hạn khám sức khoẻ',
     probationEnd: 'Hết thử việc', emergencyName: 'Liên hệ khẩn cấp', emergencyRelation: 'Quan hệ', emergencyPhone: 'SĐT khẩn cấp', bankName: 'Ngân hàng', bankAccount: 'Số tài khoản', bankHolder: 'Chủ tài khoản', hireDate: 'Ngày vào công ty',
     certNumber: 'Số bằng thuyền viên', certExpiry: 'Hạn bằng thuyền viên' };
 
@@ -97,6 +97,7 @@
       case 'number': return String(Number(v) >= 0 ? Math.round(Number(v)) : '');
       case 'gender': { const k = strip(v); return k === 'nam' ? 'Nam' : k === 'nu' ? 'Nữ' : clean(v); }
       case 'boat': return boatOf(v, ctx.boats);
+      case 'area': { const k = strip(v); const a = C.AREAS.find((x) => strip(x.name) === k || x.id === k); return a ? a.id : ''; }
       case 'roles': return clean(v).split(/[,;\/]/).map((x) => C.normRole(x)).filter(Boolean).filter((x, i, a) => a.indexOf(x) === i);
       case 'status': { const k = strip(v); return /nghi viec|da nghi/.test(k) ? 'left' : /tam nghi/.test(k) ? 'paused' : 'working'; }
       default: return clean(v);
@@ -131,6 +132,8 @@
         if (v !== '' && !(Array.isArray(v) && !v.length)) fields[m[1]] = v;
       });
       if (!fields.name) continue;
+      const ai = head.findIndex((h) => ['bo phan', 'khu vuc'].includes(strip(h)));
+      if (fields.area === undefined && ai >= 0 && row[ai]) fields.areaText = clean(row[ai]);
       if (fields.boat !== undefined) { fields.boatId = fields.boat; delete fields.boat; }
       else { const colBoat = head.findIndex((h) => ['tau', 'tau mac dinh'].includes(strip(h))); if (colBoat >= 0 && row[colBoat]) fields.boatText = clean(row[colBoat]); }
       records.push({ row: r + 1, sheet: best.s.name, fields });
@@ -156,6 +159,7 @@
       if (cands.length > 1) { item.kind = 'skip'; item.note = `Khớp ${cands.length} hồ sơ (${cands.map((p) => p.name).join(', ')}) – bỏ qua, hãy xử lý tay.`; items.push(item); continue; }
       if (cands.length && used.has(cands[0].id)) { item.kind = 'skip'; item.note = 'Trùng một dòng khác trong tệp – bỏ qua.'; items.push(item); continue; }
       if (f.boatText) item.warnings.push(`Không nhận ra tàu "${f.boatText}".`);
+      if (f.areaText) item.warnings.push(`Không nhận ra khu vực "${f.areaText}" – hãy tạo trong Quản trị > Khu vực làm việc rồi nhập lại.`);
       if (f.status === 'left') item.warnings.push('Tệp ghi đã nghỉ việc – không đổi trạng thái tự động; hãy mở hồ sơ và ghi ngày nghỉ.');
       if (cands.length) {
         const p = cands[0];
@@ -163,7 +167,7 @@
         item.person = p;
         item.kind = 'same';
         for (const [key, val] of Object.entries(f)) {
-          if (['id', 'boatText', 'status', 'name', 'certNumber', 'certExpiry'].includes(key)) continue;
+          if (['id', 'boatText', 'areaText', 'status', 'name', 'certNumber', 'certExpiry'].includes(key)) continue;
           if (key === 'roles') {
             if (!p.primaryRole && val.length) item.changes.push({ key, label: LABEL.roles, old: '', val, conflict: false });
             continue;
@@ -185,10 +189,20 @@
         item.after = merge(item, new Set(item.changes.map((c) => c.key)));
       } else {
         item.after = merge(item, null);
-        if (!item.after.boatId) item.warnings.push('Chưa có tàu mặc định (văn phòng / tổ dịch vụ?) – mặc định KHÔNG tích, tích nếu muốn thêm vào danh sách.');
+        if (!item.after.area && !item.after.boatId) item.warnings.push('Chưa có khu vực và tàu – mặc định KHÔNG tích; hãy thêm cột Bộ phận/Khu vực hoặc tích nếu muốn thêm.');
+        else if (C.isBoatCrew(item.after) && !item.after.boatId) item.warnings.push('Thuyền viên chưa có tàu mặc định – mặc định KHÔNG tích.');
         if (!item.after.primaryRole) item.warnings.push('Chưa có chức vụ.');
       }
       item.check = C.checkCrew(item.after, today);
+      const code = item.after.employeeCode;
+      if (code) {
+        const c = C.parseCode(code);
+        if (!c || !C.AREAS.some((x) => x.prefix === c.prefix)) item.warnings.push(`Mã nhân viên "${code}" không đúng quy tắc (tiền tố + số, ví dụ ${C.AREAS[0].prefix} 01).`);
+        const clash = crew.find((p) => p.id !== (item.person && item.person.id) && C.parseCode(p.employeeCode) && c && C.parseCode(p.employeeCode).prefix === c.prefix && C.parseCode(p.employeeCode).n === c.n);
+        if (clash) item.warnings.push(`Mã ${code} đang dùng cho ${clash.name}.`);
+        const other = items.find((x) => x !== item && x.after && x.after.employeeCode && C.parseCode(x.after.employeeCode) && c && C.parseCode(x.after.employeeCode).prefix === c.prefix && C.parseCode(x.after.employeeCode).n === c.n);
+        if (other) item.warnings.push(`Mã ${code} trùng với dòng ${other.rec.row} trong tệp.`);
+      }
       items.push(item);
     }
     return items;
@@ -202,7 +216,7 @@
     const take = (k) => !keys || keys.has(k);
     if (!item.person) {
       for (const [k, v] of Object.entries(f)) {
-        if (['boatText', 'status', 'certNumber', 'certExpiry', 'id', 'roles'].includes(k)) continue;
+        if (['boatText', 'areaText', 'status', 'certNumber', 'certExpiry', 'id', 'roles'].includes(k)) continue;
         base[k] = v;
       }
       if (f.roles && f.roles.length) { base.primaryRole = f.roles[0]; base.concurrentRoles = f.roles.slice(1); }

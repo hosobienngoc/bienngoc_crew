@@ -68,7 +68,8 @@
     const crewById = C.indexBy(data.crew);
     const day = dayStats(data, today, crewById);
     const month = today.slice(0, 7);
-    const working = data.crew.filter(C.isWorking);
+    const working = data.crew.filter((p) => C.isWorking(p) && C.isBoatCrew(p));
+    const allWorking = data.crew.filter(C.isWorking);
     const onLeave = data.leaves.filter((l) => l.status === 'approved' && C.covers(l, today) && crewById[l.personId]);
     const pending = data.leaves.filter((l) => l.status === 'pending' && crewById[l.personId]);
     const alerted = data.crew.filter((p) => C.isWorking(p)).map((p) => ({ p, list: Views.crew.alerts(p, today) })).filter((x) => x.list.length);
@@ -99,10 +100,10 @@
       const b = data.boats.find((x) => x.id === r.boatId);
       if (b) add(`Ảnh danh bạ ${b.name} ngày ${dm(r.date)} đang chờ duyệt.`, edit ? 'Đối chiếu' : 'Xem', openDay(r.date, b.id));
     }
-    const birthdays = working.map((p) => ({ p, d: C.toISO(p.dob) })).filter((x) => x.d && x.d.slice(5) === today.slice(5) && x.d < today)
+    const birthdays = allWorking.map((p) => ({ p, d: C.toISO(p.dob) })).filter((x) => x.d && x.d.slice(5) === today.slice(5) && x.d < today)
       .sort((a, b) => a.p.name.localeCompare(b.p.name, 'vi'));
     if (birthdays.length) {
-      add(`Sinh nhật hôm nay (${birthdays.length}): ${birthdays.map((x) => `${x.p.name} (${boatName(data, x.p.boatId) || 'chưa phân tàu'}, ${Number(today.slice(0, 4)) - Number(x.d.slice(0, 4))} tuổi)`).join('; ')}.`, 'Xem hồ sơ', () => App.go('crew'));
+      add(`Sinh nhật hôm nay (${birthdays.length}): ${birthdays.map((x) => `${x.p.name} (${boatName(data, x.p.boatId) || (C.areaOf(x.p) || {}).name || 'chưa phân tàu'}, ${Number(today.slice(0, 4)) - Number(x.d.slice(0, 4))} tuổi)`).join('; ')}.`, 'Xem hồ sơ', () => App.go('crew'));
       todo[todo.length - 1].dataset.todo = 'birthday';
     }
     const tomorrow = C.addDays(today, 1);
@@ -180,6 +181,8 @@
     const roles = [...new Set([...C.REPORT_ROLES, ...working.map((p) => C.primaryRole(p) || 'Chưa rõ')])];
     cols3.append(card('Theo chức danh', 'người đang làm việc',
       table(['Chức danh', 'Số người'], roles.map((r) => [r, working.filter((p) => (C.primaryRole(p) || 'Chưa rõ') === r).length]))));
+    if (C.AREAS.length > 1) cols3.append(card('Theo khu vực', 'toàn công ty, đang làm việc',
+      table(['Khu vực', 'Số người'], [...C.AREAS.map((a) => [a.name, allWorking.filter((p) => (C.areaOf(p) || {}).id === a.id).length]), ...(allWorking.some((p) => !C.areaOf(p)) ? [['Chưa chọn khu vực', allWorking.filter((p) => !C.areaOf(p)).length]] : [])])));
     const boats = [...data.boats.map((b) => [b.id, b.name]), ['', 'Chưa phân tàu']];
     cols3.append(card('Theo tàu mặc định', 'người đang làm việc',
       table(['Tàu', 'Số người'], boats.map(([id, name]) => [name, working.filter((p) => (data.boats.some((b) => b.id === p.boatId) ? p.boatId : '') === id).length]))));

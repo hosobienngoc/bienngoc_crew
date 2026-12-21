@@ -4,14 +4,14 @@
   const { h, select, field, button, badge, toast, download, modal, confirmBox } = UI;
   const C = Core;
   const S = Store.state;
-  const filter = { boat: '', q: '', status: 'working', alert: false, missing: '' };
+  const filter = { boat: '', q: '', status: 'working', alert: false, missing: '', area: '' };
   const stat = { page: 1, open: true, bucket: 'all' };
   const STAT_PAGE = 10;
   const has = (v) => String(v == null ? '' : v).trim() !== '';
   const MISSING = [
     ['doc', 'Số CCCD', (p) => !has(p.doc)], ['dob', 'Ngày sinh', (p) => !has(p.dob)], ['phone', 'Điện thoại', (p) => !has(p.phone)],
     ['hometown', 'Quê quán', (p) => !has(p.hometown)], ['address', 'Địa chỉ thường trú', (p) => !has(p.address)],
-    ['boatId', 'Tàu mặc định', (p) => !has(p.boatId)], ['department', 'Vị trí theo hợp đồng', (p) => !has(p.department)],
+    ['boatId', 'Tàu mặc định', (p) => C.isBoatCrew(p) && !has(p.boatId)], ['employeeCode', 'Mã nhân viên', (p) => !has(p.employeeCode)], ['department', 'Vị trí theo hợp đồng', (p) => !has(p.department)],
     ['contractNumber', 'Số hợp đồng', (p) => !has(p.contractNumber)], ['contractStart', 'Ngày bắt đầu hợp đồng', (p) => !has(p.contractStart)],
     ['contractEnd', 'Hạn hợp đồng', (p) => has(p.contractType) && p.contractType !== 'indefinite' && !has(p.contractEnd)],
     ['taxCode', 'Mã số thuế', (p) => !has(p.taxCode)], ['socialInsurance', 'Số sổ BHXH', (p) => !has(p.socialInsurance)],
@@ -36,7 +36,7 @@
   /* Các nhóm thông tin nhân sự bổ sung: [khoá, nhãn, loại nhập, gợi ý]. */
   const SECTIONS = [
     ['Thông tin cá nhân bổ sung', [
-      ['employeeCode', 'Mã nhân viên'], ['maritalStatus', 'Tình trạng hôn nhân', ['', 'Độc thân', 'Đã kết hôn', 'Đã ly hôn', 'Khác']], ['ethnicity', 'Dân tộc'],
+      ['maritalStatus', 'Tình trạng hôn nhân', ['', 'Độc thân', 'Đã kết hôn', 'Đã ly hôn', 'Khác']], ['ethnicity', 'Dân tộc'],
       ['educationLevel', 'Trình độ học vấn', ['', 'THCS', 'THPT', 'Trung cấp', 'Cao đẳng', 'Đại học', 'Sau đại học']], ['major', 'Chuyên ngành'], ['dependents', 'Số người phụ thuộc', 'number'],
       ['email', 'Email', 'email'], ['currentAddress', 'Nơi ở hiện tại']]],
     ['Giấy tờ, bảo hiểm và thuế', [
@@ -112,7 +112,7 @@
         if (!parsed.records.length) throw Error('Tệp không có dòng nào có họ tên.');
         items = HRImport.plan(parsed.records, S.view.crew, S.view.boats, C.todayISO());
         for (const it of items) {
-          it.on = it.kind === 'update' || (it.kind === 'add' && !!it.after.boatId); // người không có tàu (văn phòng…) để bạn tự chọn
+          it.on = it.kind === 'update' || (it.kind === 'add' && (!C.isBoatCrew(it.after) || !!it.after.boatId)); // thuyền viên chưa rõ tàu để bạn tự chọn
           for (const c of it.changes) c.on = !c.conflict;
           if (it.kind === 'update' && !it.changes.some((c) => c.on)) it.on = false;
         }
@@ -174,16 +174,18 @@
     const q = filter.q.trim().toLocaleLowerCase('vi');
     const list = C.sortPeople(data.crew.filter((p) =>
       (!filter.boat || (filter.boat === '-' ? !p.boatId : p.boatId === filter.boat)) &&
+      (!filter.area || (C.areaOf(p) || {}).id === filter.area || (filter.area === '-' && !C.areaOf(p))) &&
       (!filter.status || (p.employmentStatus || 'working') === filter.status) &&
       (!filter.alert || alerts(p, today).length) &&
       (!filter.missing || missingOf(p).some(([k]) => k === filter.missing)) &&
-      (!q || [p.name, p.doc, p.phone, p.contractNumber].some((x) => String(x || '').toLocaleLowerCase('vi').includes(q)))), data.boats);
+      (!q || [p.name, p.doc, p.phone, p.contractNumber, p.employeeCode].some((x) => String(x || '').toLocaleLowerCase('vi').includes(q)))), data.boats);
 
     root.append(statsPanel(data, today, boatName));
     root.append(h('div.toolbar', null,
+      select({ 'data-k': 'crew.area', id: 'areaFilter', 'aria-label': 'Khu vực', onchange: (e) => { filter.area = e.target.value; App.render(); } }, [['', 'Mọi khu vực'], ...C.AREAS.map((a) => [a.id, a.name]), ['-', 'Chưa chọn khu vực']], filter.area),
       select({ 'data-k': 'crew.boat', 'aria-label': 'Tàu', onchange: (e) => { filter.boat = e.target.value; App.render(); } }, [['', 'Tất cả tàu'], ...data.boats.map((b) => [b.id, b.name]), ['-', 'Chưa phân tàu']], filter.boat),
       select({ 'data-k': 'crew.status', 'aria-label': 'Trạng thái', onchange: (e) => { filter.status = e.target.value; App.render(); } }, [['', 'Mọi trạng thái'], ...Object.entries(C.EMPLOYMENT)], filter.status),
-      h('input', { type: 'search', 'data-k': 'crew.q', id: 'crewSearch', placeholder: 'Tên, CCCD, điện thoại, số hợp đồng…', value: filter.q, onchange: (e) => { filter.q = e.target.value; App.render(); } }),
+      h('input', { type: 'search', 'data-k': 'crew.q', id: 'crewSearch', placeholder: 'Tên, mã NV, CCCD, điện thoại…', value: filter.q, onchange: (e) => { filter.q = e.target.value; App.render(); } }),
       h('label.check', null, h('input', { type: 'checkbox', checked: filter.alert, onchange: (e) => { filter.alert = e.target.checked; App.render(); } }), 'Sắp/đã hết hạn'),
       filter.missing ? button(`Đang lọc: thiếu ${(MISSING.find((m) => m[0] === filter.missing) || [])[1]} ✕`, () => { filter.missing = ''; App.render(); }, 'chip-on', { id: 'clearMissing' }) : null,
       h('span.grow.total-count', null, `${list.length} người`),
@@ -192,9 +194,9 @@
       edit ? button('+ Thêm thuyền viên', () => editor(null), 'primary', { id: 'addCrew' }) : null));
 
     root.append(h('div.scroll-x.cards-wrap', null, h('table.list.cards', null,
-      h('thead', null, h('tr', null, ['STT', 'Họ và tên', 'Chức vụ theo hợp đồng', 'Tàu', 'Ngày sinh', 'CCCD', 'Điện thoại', 'Trạng thái', 'Cần chú ý'].map((x) => h('th', null, x)))),
+      h('thead', null, h('tr', null, ['STT', 'Mã NV', 'Họ và tên', 'Chức vụ theo hợp đồng', 'Tàu / khu vực', 'Ngày sinh', 'CCCD', 'Điện thoại', 'Trạng thái', 'Cần chú ý'].map((x) => h('th', null, x)))),
       h('tbody', null, list.map((p, i) => h('tr', { tabindex: 0, 'data-crew': p.id, onclick: () => editor(p.id), onkeydown: (e) => e.key === 'Enter' && editor(p.id) },
-        h('td.stt', null, String(i + 1)), h('td', null, h('strong', null, p.name)), h('td', { 'data-label': 'Chức vụ HĐ' }, p.department || '—'), h('td', { 'data-label': 'Tàu' }, boatName(p.boatId)), h('td', { 'data-label': 'Ngày sinh' }, p.dob), h('td', { 'data-label': 'CCCD' }, p.doc), h('td', { 'data-label': 'Điện thoại' }, p.phone),
+        h('td.stt', null, String(i + 1)), h('td', { 'data-label': 'Mã NV', class: 'code' }, p.employeeCode || '—'), h('td', null, h('strong', null, p.name)), h('td', { 'data-label': 'Chức vụ HĐ' }, p.department || '—'), h('td', { 'data-label': 'Tàu / khu vực' }, C.isBoatCrew(p) ? boatName(p.boatId) : (C.areaOf(p) || {}).name || '—'), h('td', { 'data-label': 'Ngày sinh' }, p.dob), h('td', { 'data-label': 'CCCD' }, p.doc), h('td', { 'data-label': 'Điện thoại' }, p.phone),
         h('td', { 'data-label': 'Trạng thái' }, C.EMPLOYMENT[p.employmentStatus || 'working']),
         h('td', null, alerts(p, today).map(([t, tone]) => badge(t, tone)))))))));
   };
@@ -256,11 +258,18 @@
   Views.crew.alerts = alerts;
   Views.crew.showAlerts = () => Object.assign(filter, { boat: '', q: '', status: 'working', alert: true, missing: '' });
 
+  /* Mã nhân viên kế tiếp theo khu vực của hồ sơ (chỉ để gợi ý/ghi nhận; máy chủ cấp mã chính thức nếu trùng). */
+  const codeSeq = () => (((S.view.settings || []).find((x) => x.id === 'codeseq') || {}).value) || {};
+  function nextCodeFor(p) {
+    const area = C.areaOf(p);
+    return area && area.prefix ? C.nextEmployeeCode(S.view.crew, area.prefix, codeSeq()) : '';
+  }
+
   function editor(id) {
     const data = S.view;
     const edit = App.canEdit();
     const existing = id ? data.crew.find((p) => p.id === id) : null;
-    const p = existing ? C.clone(existing) : { id: Store.newId('crew'), name: '', boatId: filter.boat && filter.boat !== '-' ? filter.boat : '', primaryRole: '', concurrentRoles: [], certificates: [], employmentStatus: 'working', nationality: 'Việt Nam', issuingCountry: 'Việt Nam' };
+    const p = existing ? C.clone(existing) : { id: Store.newId('crew'), name: '', boatId: filter.boat && filter.boat !== '-' ? filter.boat : '', primaryRole: '', concurrentRoles: [], certificates: [], employmentStatus: 'working', nationality: 'Việt Nam', issuingCountry: 'Việt Nam', area: filter.area && filter.area !== '-' ? filter.area : (filter.boat && filter.boat !== '-' ? (C.AREAS.find((a) => a.boats) || {}).id || '' : '') };
     delete p.images;
     p.primaryRole = C.primaryRole(p);
     p.concurrentRoles = C.qualifications(p).filter((r) => r !== p.primaryRole);
@@ -292,7 +301,9 @@
         h('div.grid3', null,
           field('Họ và tên *', bind(p, 'name', { id: 'fName' })),
           field('Chức vụ *', select({ id: 'fRole', disabled: !edit, onchange: (e) => { p.primaryRole = e.target.value; p.concurrentRoles = p.concurrentRoles.filter((r) => r !== p.primaryRole); dirty = true; draw(); } }, [['', '— Chọn —'], ...C.REPORT_ROLES.map((r) => [r, r])], p.primaryRole)),
-          field('Tàu mặc định *', select({ id: 'fBoat', disabled: !edit, onchange: (e) => { p.boatId = e.target.value; dirty = true; } }, [['', 'Chưa phân tàu'], ...data.boats.map((b) => [b.id, b.name])], p.boatId)),
+          field('Khu vực', select({ id: 'fArea', disabled: !edit, onchange: (e) => { p.area = e.target.value; if (!C.isBoatCrew(p)) p.boatId = ''; dirty = true; draw(); } }, [['', 'Chưa chọn'], ...C.AREAS.map((a) => [a.id, a.name])], (C.areaOf(p) || {}).id || '')),
+          field('Mã nhân viên', bind(p, 'employeeCode', { id: 'f_employeeCode', placeholder: existing ? '' : 'Để trống: tự cấp ' + (nextCodeFor(p) || '') }), existing ? '' : 'Mã mới tự cấp theo khu vực khi lưu'),
+          C.isBoatCrew(p) ? field('Tàu mặc định *', select({ id: 'fBoat', disabled: !edit, onchange: (e) => { p.boatId = e.target.value; dirty = true; } }, [['', 'Chưa phân tàu'], ...data.boats.map((b) => [b.id, b.name])], p.boatId)) : null,
           field('Ngày sinh', bind(p, 'dob', { placeholder: 'dd/mm/yyyy', id: 'fDob' })),
           field('Số CCCD', bind(p, 'doc', { inputmode: 'numeric', id: 'fDoc' })),
           field('Giới tính', sel(p, 'gender', [['', '—'], ['Nam', 'Nam'], ['Nữ', 'Nữ']], 'Giới tính')),
@@ -533,9 +544,17 @@
         toast('Cần nhập họ tên và chức vụ.', 'bad');
         return false;
       }
-      if (!existing && !p.boatId) {
+      if (!existing && C.isBoatCrew(p) && !p.boatId) {
         toast('Hãy chọn tàu mặc định.', 'bad');
         return false;
+      }
+      if (!existing && !has(p.employeeCode)) p.employeeCode = nextCodeFor(p);
+      if (has(p.employeeCode)) {
+        const same = S.view.crew.filter((x) => x.id !== p.id && String(x.employeeCode || '').trim().toUpperCase() === p.employeeCode.trim().toUpperCase());
+        if (same.length) {
+          toast(`Mã nhân viên ${p.employeeCode} đang dùng cho ${same[0].name}.`, 'bad');
+          return false;
+        }
       }
       if (p.certificates.some((c) => !c.type || !c.number)) {
         toast('Mỗi bằng cần có loại bằng và số bằng.', 'bad');

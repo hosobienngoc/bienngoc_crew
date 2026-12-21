@@ -13,6 +13,36 @@
     if (!list.length) list = BUILTIN_ROLES.slice();
     if (list.join('|') !== REPORT_ROLES.join('|')) REPORT_ROLES.splice(0, REPORT_ROLES.length, ...list);
   }
+
+  /* Khu vực làm việc: "Trên tàu" (có tàu), "Văn phòng", "Tổ Dịch vụ"… do quản trị đặt (cài đặt 'areas'). Mỗi khu vực có tiền tố mã nhân viên. */
+  const DEFAULT_AREAS = [{ id: 'tau', name: 'Trên tàu', prefix: 'TDL', boats: true }, { id: 'vp', name: 'Văn phòng', prefix: 'VP' }, { id: 'tdv', name: 'Tổ Dịch vụ', prefix: 'VP' }];
+  const AREAS = DEFAULT_AREAS.map((a) => Object.assign({}, a));
+  function applyAreas(settings) {
+    const rec = (settings || []).find((x) => x.id === 'areas');
+    const list = rec && Array.isArray(rec.value) && rec.value.length ? rec.value.filter((a) => a && a.id && a.name).map((a) => ({ id: String(a.id), name: String(a.name), prefix: String(a.prefix || '').toUpperCase(), boats: !!a.boats })) : DEFAULT_AREAS.map((a) => Object.assign({}, a));
+    if (JSON.stringify(list) !== JSON.stringify(AREAS)) AREAS.splice(0, AREAS.length, ...list);
+  }
+  /* Khu vực của một người: theo hồ sơ; chưa ghi thì có tàu = "Trên tàu". */
+  function areaOf(p) {
+    const a = p && p.area && AREAS.find((x) => x.id === p.area);
+    if (a) return a;
+    return p && p.boatId ? AREAS.find((x) => x.boats) || null : null;
+  }
+  /* Người thuộc diện thuyền viên (tính công theo tàu). Không ghi khu vực và không có tàu: vẫn coi là thuyền viên chưa phân tàu như trước. */
+  const isBoatCrew = (p) => { const a = areaOf(p); return a ? !!a.boats : !(p && p.area); };
+  /* Mã nhân viên dạng "TIỀN_TỐ SỐ", ví dụ "VP 01", "TDL 12". Trả về { prefix, n } hoặc null. */
+  function parseCode(code) {
+    const m = String(code || '').trim().toUpperCase().match(/^([A-ZĐ]{1,6})[\s_-]*(\d{1,5})$/);
+    return m ? { prefix: m[1], n: Number(m[2]) } : null;
+  }
+  const formatCode = (prefix, n) => `${prefix} ${String(n).padStart(2, '0')}`;
+  /* Số mã cao nhất đã dùng của một tiền tố (kể cả người đã nghỉ); seq là bộ đếm máy chủ để không dùng lại mã đã cấp. */
+  function maxCode(crew, prefix, seq) {
+    let max = Number(seq && seq[prefix]) || 0;
+    for (const p of crew || []) { const c = parseCode(p.employeeCode); if (c && c.prefix === prefix && c.n > max) max = c.n; }
+    return max;
+  }
+  const nextEmployeeCode = (crew, prefix, seq) => formatCode(prefix, maxCode(crew, prefix, seq) + 1);
   const DEPARTMENTS = ['Thuyền trưởng', 'Thuyền phó', 'Máy trưởng', 'Máy phó', 'Bar trưởng', 'Bar phó', 'Bếp trưởng', 'Bếp phó'];
   const LEAVE_TYPES = [
     ['PN', 'Nghỉ phép năm'],
@@ -574,7 +604,7 @@
   }
 
   const api = { WORK_ATT_CODES, attTotals, planCompare, PLAN_STATUS, PLAN_MAX_DEFAULT, planMax, isCook, planPeople, planCheck, tickets, tripTotal, matchRoster, roleFromText,
-    ROLE_NAMES, REPORT_ROLES, BUILTIN_ROLES, applyRoles, DEPARTMENTS, LEAVE_TYPES, ATT_CODES, LEAVE_ATT_CODES, STATUS, EMPLOYMENT, TRIP_DEFAULTS, P_LIMIT_DEFAULT,
+    ROLE_NAMES, REPORT_ROLES, BUILTIN_ROLES, applyRoles, DEFAULT_AREAS, AREAS, applyAreas, areaOf, isBoatCrew, parseCode, formatCode, maxCode, nextEmployeeCode, DEPARTMENTS, LEAVE_TYPES, ATT_CODES, LEAVE_ATT_CODES, STATUS, EMPLOYMENT, TRIP_DEFAULTS, P_LIMIT_DEFAULT,
     clone, pad, todayISO, addDays, monthDays, viDate, weekday, toISO, daysUntil, checkCrew, normRole, splitRoles, qualifications, primaryRole,
     certFor, memberCert, covers, leaveOn, isWorking, employedOn, isParked, byName, byOrder, newTrip, sortMembers, indexBy, tripIssues,
     attendanceIndex, attendanceCode, sortPeople, applyOp, opTarget,

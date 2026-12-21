@@ -243,7 +243,9 @@
       ['Giới tính khác số CCCD', logic('docGender'), ''],
       ['Hạn bằng quá xa (hơn 10 năm)', logic('certFar'), 'Thường là gõ nhầm năm.'],
       ['Ngày cấp CCCD bất thường', active.filter((p) => C.checkCrew(p).some((x) => x.key === 'issueOld' || x.key === 'issueFuture')), 'Trước 2016 hoặc sau hôm nay.'],
-      ['Đang làm nhưng chưa có tàu mặc định', active.filter((p) => !p.boatId), ''],
+      ['Trùng mã nhân viên', dupBy((p) => norm(p.employeeCode)), 'Mỗi người một mã riêng.'],
+      ['Mã nhân viên không đúng quy tắc', active.filter((p) => { const c = C.parseCode(p.employeeCode); return String(p.employeeCode || '').trim() && (!c || !C.AREAS.some((x) => x.prefix === c.prefix)); }), 'Dạng đúng: tiền tố của một khu vực + số, ví dụ VP 16.'],
+      ['Đang làm nhưng chưa có tàu mặc định', active.filter((p) => C.isBoatCrew(p) && !p.boatId), ''],
       ['Mã người trong danh sách chạy tàu không còn hồ sơ', [...ghost].map((id) => ({ id, name: id })), 'Hồ sơ đã bị xoá nhưng vẫn nằm trong danh sách ngày cũ.']
     ];
   }
@@ -385,6 +387,80 @@
         }, 'primary', { id: 'roleSave', disabled: !dirty() })));
   }
 
+
+  /* Khu vực làm việc và quy tắc mã nhân viên. */
+  let areaDraft = null;
+  function areasCard() {
+    const seq = (((S.view.settings || []).find((x) => x.id === 'codeseq') || {}).value) || {};
+    if (!areaDraft) areaDraft = C.AREAS.map((a) => ({ id: a.id, name: a.name, prefix: a.prefix, boats: !!a.boats }));
+    const key = (l) => l.map((a) => [a.id, a.name, a.prefix].join('|')).join(';');
+    const dirty = () => key(areaDraft) !== key(C.AREAS);
+    const used = (id) => S.view.crew.filter((p) => (C.areaOf(p) || {}).id === id).length;
+    const noCode = S.view.crew.filter((p) => !String(p.employeeCode || '').trim() && C.areaOf(p) && C.areaOf(p).prefix);
+    const move = (i, d) => { const j = i + d; if (j < 0 || j >= areaDraft.length) return; [areaDraft[i], areaDraft[j]] = [areaDraft[j], areaDraft[i]]; App.render(); };
+    const rows = areaDraft.map((a, i) => h('tr', { 'data-area-row': a.id || '(mới)' },
+      h('td.stt', null, String(i + 1)),
+      h('td', null, h('input', { value: a.name, 'aria-label': 'Tên khu vực', maxlength: 40, 'data-k': `areas.name.${i}`, oninput: (e) => (a.name = e.target.value) })),
+      h('td', null, h('input', { value: a.prefix, 'aria-label': 'Tiền tố mã', maxlength: 6, size: 6, 'data-k': `areas.prefix.${i}`, oninput: (e) => (a.prefix = e.target.value.toUpperCase().replace(/[^A-ZĐ]/g, '')), onchange: () => App.render() })),
+      h('td', { 'data-label': 'Loại' }, a.boats ? badge('có tàu', 'ok') : badge('không có tàu', '')),
+      h('td', { 'data-label': 'Đang có' }, a.id ? `${used(a.id)} người` : '—'),
+      h('td', { 'data-label': 'Mã kế tiếp' }, a.prefix ? C.nextEmployeeCode(S.view.crew, a.prefix, seq) : '—'),
+      h('td.row-actions', null,
+        button('▲', () => move(i, -1), '', { 'aria-label': 'Lên', disabled: i === 0 }), button('▼', () => move(i, 1), '', { 'aria-label': 'Xuống', disabled: i === areaDraft.length - 1 }),
+        a.boats ? null : button('Xoá', () => {
+          if (a.id && used(a.id)) return toast(`Khu vực "${a.name}" đang có ${used(a.id)} người. Hãy chuyển họ sang khu vực khác trước.`, 'bad');
+          areaDraft.splice(i, 1);
+          App.render();
+        }, 'danger', { 'data-del-area': i }))));
+    const name = h('input', { id: 'newAreaName', placeholder: 'Tên khu vực mới, ví dụ: Kho bãi', maxlength: 40 });
+    const prefix = h('input', { id: 'newAreaPrefix', placeholder: 'Tiền tố mã, VD: KB', maxlength: 6, size: 8 });
+    const addNow = () => {
+      const n = name.value.trim();
+      const pf = prefix.value.trim().toUpperCase();
+      if (!n || !/^[A-ZĐ]{1,6}$/.test(pf)) return toast('Cần tên khu vực và tiền tố mã gồm 1–6 chữ cái.', 'bad');
+      if (areaDraft.some((a) => a.name.trim().toLocaleLowerCase('vi') === n.toLocaleLowerCase('vi'))) return toast('Khu vực này đã có.', 'bad');
+      areaDraft.push({ id: '', name: n, prefix: pf, boats: false });
+      name.value = '';
+      prefix.value = '';
+      App.render();
+    };
+    return h('section.card', { id: 'areasCard' },
+      h('div.card-head', null, h('h2', null, 'Khu vực làm việc và mã nhân viên'), h('span.muted', null, `${areaDraft.length} khu vực`)),
+      h('p.muted', null, 'Khu vực là nơi nhân viên làm việc: "Trên tàu" (tính công theo tàu), "Văn phòng", "Tổ Dịch vụ"… Nhân viên ngoài tàu không cần chọn tàu. Mã nhân viên gồm tiền tố khu vực và số thứ tự, ví dụ VP 16, TDL 49. Hai khu vực có thể dùng chung một tiền tố (số vẫn tăng liên tục). Người mới được cấp mã kế tiếp khi lưu; mã đã cấp không bao giờ dùng lại, kể cả khi người đó nghỉ. Đổi tiền tố chỉ áp dụng cho người thêm sau, mã cũ giữ nguyên.'),
+      h('div.scroll-x', null, h('table.list.cards', null, h('thead', null, h('tr', null, ['STT', 'Khu vực', 'Tiền tố mã', 'Loại', 'Đang có', 'Mã kế tiếp', ''].map((x) => h('th', null, x)))), h('tbody', null, rows))),
+      h('div.toolbar', null, name, prefix, button('+ Thêm', addNow, '', { id: 'addArea' }), h('span.grow'),
+        button('Bỏ thay đổi', () => { areaDraft = null; App.render(); }, '', { id: 'areaReset', disabled: !dirty() }),
+        button('Lưu khu vực', async () => {
+          if (areaDraft.some((a) => !a.name.trim() || !/^[A-ZĐ]{1,6}$/.test(a.prefix))) return toast('Mỗi khu vực cần tên và tiền tố mã gồm 1–6 chữ cái.', 'bad');
+          try {
+            await Store.call('areas.save', { areas: areaDraft.map((a) => ({ id: a.id, name: a.name.trim(), prefix: a.prefix, boats: a.boats })) });
+            toast('Đã lưu khu vực.', 'ok');
+            areaDraft = null;
+            await Store.sync();
+            App.render();
+          } catch (e) { toast(e.message, 'bad'); }
+        }, 'primary', { id: 'areaSave', disabled: !dirty() })),
+      h('div.actions', null, h('span.muted', null, `${noCode.length} hồ sơ chưa có mã nhân viên.`),
+        button('Cấp mã cho hồ sơ chưa có mã', async () => {
+          if (!noCode.length) return toast('Mọi hồ sơ đã có mã.', 'ok');
+          if (!(await confirmBox('Cấp mã nhân viên', `Cấp mã kế tiếp theo khu vực cho ${noCode.length} hồ sơ chưa có mã (theo thứ tự họ tên). Nên nhập danh sách Excel có sẵn mã trước, để các mã trong file là mã chính thức.`, 'Cấp mã'))) return;
+          const crew = S.view.crew.map((p) => ({ employeeCode: p.employeeCode }));
+          let n = 0;
+          for (const p of noCode.slice().sort(C.byName)) {
+            const prefixOf = C.areaOf(p).prefix;
+            const code = C.nextEmployeeCode(crew, prefixOf, seq);
+            crew.push({ employeeCode: code });
+            const record = C.clone(p);
+            delete record.v;
+            record.employeeCode = code;
+            await Store.change({ type: 'crew.save', record });
+            n++;
+          }
+          toast(`Đã cấp mã cho ${n} hồ sơ.`, 'ok');
+          App.render();
+        }, '', { id: 'assignCodes', disabled: !noCode.length })));
+  }
+
   Views.admin = function (root) {
     if (!S.online || !S.token) {
       root.append(h('p.note.warn', null, 'Trang Quản trị cần có mạng.'));
@@ -392,7 +468,7 @@
     }
     // Giữ nguyên khung nạp dữ liệu khi trang vẽ lại để không mất tệp đã chọn.
     importNode = importNode || importCard();
-    root.append(usersCard(), rolesCard(), aiCard(), importNode, boatsCard(), notifyCard(), healthCard(), logCard());
+    root.append(usersCard(), rolesCard(), areasCard(), aiCard(), importNode, boatsCard(), notifyCard(), healthCard(), logCard());
   };
   Store.on((reason) => {
     if (reason === 'logout') {
