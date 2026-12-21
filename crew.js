@@ -156,6 +156,7 @@
     let dirty = false;
     let ocrTarget = null;
     let reading = false; // đang tải và đọc hợp đồng
+    let openCerts = (p.certificates || []).length > 0; // mở sẵn nếu hồ sơ đã có bằng cấp
     let openWork = false; // mở sẵn mục Việc làm và hợp đồng sau khi điền
 
     const bind = (obj, key, attrs) => h('input', Object.assign({ value: obj[key] || '', disabled: !edit, oninput: (e) => { obj[key] = e.target.value; dirty = true; } }, attrs));
@@ -192,11 +193,13 @@
             ? sel(p, k, kind.map((v) => [v, v || '—']), label)
             : bind(p, k, kind === 'numeric' || kind === 'tel' ? { inputmode: kind, id: 'f_' + k } : { type: kind || 'text', id: 'f_' + k })))))),
         h('fieldset', null, h('legend', null, 'Chức vụ kiêm nhiệm'), concurrent),
-        h('fieldset', null, h('legend', null, 'Bằng cấp / chứng chỉ'), certs,
+        h('details', { open: openCerts, id: 'certsBox', ontoggle: (e) => (openCerts = e.target.open) },
+          h('summary', null, 'Bằng cấp / chứng chỉ', (p.certificates || []).length ? h('span.badge.ok', null, ` ${p.certificates.length}`) : h('span.muted', null, ' chưa nhập')), certs,
           edit ? button('+ Thêm bằng cấp', () => {
             const roles = [p.primaryRole, ...p.concurrentRoles].filter(Boolean);
             p.certificates.push({ id: Store.newId('cert'), type: '', number: '', expiry: '', issued: '', issuer: '', firstIssued: '', roles, preferredRoles: [] });
             dirty = true;
+            openCerts = true;
             draw();
           }, '', { id: 'addCert' }) : null,
           existing ? looseImages() : null),
