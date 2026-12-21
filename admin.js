@@ -233,11 +233,16 @@
     ((S.view && S.view.trips) || []).forEach((t) => Object.values(t.boats || {}).forEach((b) => (b.crew || []).forEach((c) => { if (!known.has(c.id)) ghost.add(c.id); })));
     const phoneBad = (p) => { const d = String(p.phone || '').replace(/\D/g, ''); return d && (d.length < 9 || d.length > 11); };
     const docBad = (p) => /^\d+$/.test(norm(p.doc)) && norm(p.doc).length !== 12;
+    const logic = (key) => active.filter((p) => C.checkCrew(p).some((x) => x.key === key));
     return [
       ['Trùng số CCCD / hộ chiếu', dupBy((p) => norm(p.doc)), 'Một số giấy tờ gắn cho nhiều người.'],
       ['Trùng họ tên và ngày sinh', dupBy((p) => (p.name && p.dob ? p.name.normalize('NFC').trim().replace(/\s+/g, ' ').toLocaleLowerCase('vi') + '|' + p.dob : '')), 'Có thể là hồ sơ nhập hai lần.'],
       ['Số CCCD không đủ 12 số', active.filter(docBad), 'CCCD gồm đúng 12 chữ số.'],
       ['Số điện thoại bất thường', active.filter(phoneBad), 'Thường là thiếu hoặc thừa số.'],
+      ['Năm sinh khác số CCCD', logic('docYear'), 'Số CCCD cho biết năm sinh; hồ sơ ghi năm khác.'],
+      ['Giới tính khác số CCCD', logic('docGender'), ''],
+      ['Hạn bằng quá xa (hơn 10 năm)', logic('certFar'), 'Thường là gõ nhầm năm.'],
+      ['Ngày cấp CCCD bất thường', active.filter((p) => C.checkCrew(p).some((x) => x.key === 'issueOld' || x.key === 'issueFuture')), 'Trước 2016 hoặc sau hôm nay.'],
       ['Đang làm nhưng chưa có tàu mặc định', active.filter((p) => !p.boatId), ''],
       ['Mã người trong danh sách chạy tàu không còn hồ sơ', [...ghost].map((id) => ({ id, name: id })), 'Hồ sơ đã bị xoá nhưng vẫn nằm trong danh sách ngày cũ.']
     ];

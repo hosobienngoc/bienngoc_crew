@@ -193,6 +193,44 @@
     return isNaN(t) ? null : Math.round((t - Date.parse((today || todayISO()) + 'T00:00:00Z')) / 86400000);
   }
 
+  /* Kiểm tra logic hồ sơ: không chặn lưu, chỉ nhắc. Trả về [{ key, label, level: 'bad'|'warn', msg }]. */
+  function checkCrew(p, today) {
+    const out = [];
+    const add = (key, label, level, msg) => out.push({ key, label, level, msg });
+    today = today || todayISO();
+    const doc = String(p.doc || '').replace(/\s+/g, '');
+    const dobISO = toISO(p.dob);
+    if (/^\d+$/.test(doc)) {
+      if (doc.length === 9) add('doc9', 'Còn số CMND 9 số', 'warn', 'Số giấy tờ là CMND 9 số cũ, nên đổi sang CCCD 12 số.');
+      else if (doc.length !== 12) add('docLen', 'Số CCCD không đủ 12 số', 'bad', `Số giấy tờ có ${doc.length} chữ số.`);
+      else {
+        const century = { 0: 1900, 1: 1900, 2: 2000, 3: 2000, 4: 2100, 5: 2100 }[doc[3]];
+        const year = century ? century + Number(doc.slice(4, 6)) : null;
+        if (year && dobISO && Number(dobISO.slice(0, 4)) !== year) add('docYear', 'Năm sinh khác số CCCD', 'bad', `Số CCCD cho năm sinh ${year}, hồ sơ ghi ${dobISO.slice(0, 4)}.`);
+        const female = Number(doc[3]) % 2 === 1;
+        if (p.gender && /^(nam|nữ)$/i.test(p.gender) && (/^nữ$/i.test(p.gender) !== female)) add('docGender', 'Giới tính khác số CCCD', 'bad', 'Giới tính trong hồ sơ khác với mã giới tính của số CCCD.');
+        const issue = toISO(p.docIssueDate);
+        if (issue && issue < '2016-01-01') add('issueOld', 'Ngày cấp CCCD trước 2016', 'warn', 'CCCD 12 số chỉ phát hành từ 2016, ngày cấp có thể sai.');
+      }
+    }
+    const issue = toISO(p.docIssueDate);
+    if (issue && issue > today) add('issueFuture', 'Ngày cấp CCCD ở tương lai', 'bad', 'Ngày cấp giấy tờ sau hôm nay.');
+    if (dobISO) {
+      const y = Number(dobISO.slice(0, 4)), now = Number(today.slice(0, 4));
+      if (y < 1940 || now - y < 16) add('dobRange', 'Ngày sinh bất thường', 'bad', `Năm sinh ${y} không hợp lý.`);
+    } else if (String(p.dob || '').trim()) add('dobFormat', 'Ngày sinh sai định dạng', 'bad', 'Hãy nhập dd/mm/yyyy.');
+    const phone = String(p.phone || '').replace(/\D/g, '');
+    if (phone && !(phone.length === 10 && phone[0] === '0')) add('phone', 'Số điện thoại bất thường', 'warn', `Số điện thoại có ${phone.length} chữ số (cần 10 số, bắt đầu bằng 0).`);
+    const limit = addDays(today, 3653);
+    for (const c of p.certificates || []) {
+      const e = toISO(c.expiry);
+      if (e && e > limit) add('certFar', 'Hạn bằng quá xa', 'warn', `${c.type || 'Bằng'} hết hạn ${viDate(e)}, cách hơn 10 năm – có thể gõ nhầm.`);
+      const i = toISO(c.issued);
+      if (e && i && e < i) add('certOrder', 'Hạn bằng trước ngày cấp', 'bad', `${c.type || 'Bằng'} có hạn trước ngày cấp.`);
+    }
+    return out;
+  }
+
   function normRole(x) {
     const r = String(x || '').normalize('NFC').trim().replace(/Thuỷ thủ/g, 'Thủy thủ').replace(/^Máy phó$/i, 'Máy phó');
     if (/^Thuyền trưởng(\s*[12])?$/i.test(r)) return 'Thuyền trưởng';
@@ -537,7 +575,7 @@
 
   const api = { WORK_ATT_CODES, attTotals, planCompare, PLAN_STATUS, PLAN_MAX_DEFAULT, planMax, isCook, planPeople, planCheck, tickets, tripTotal, matchRoster, roleFromText,
     ROLE_NAMES, REPORT_ROLES, BUILTIN_ROLES, applyRoles, DEPARTMENTS, LEAVE_TYPES, ATT_CODES, LEAVE_ATT_CODES, STATUS, EMPLOYMENT, TRIP_DEFAULTS, P_LIMIT_DEFAULT,
-    clone, pad, todayISO, addDays, monthDays, viDate, weekday, toISO, daysUntil, normRole, splitRoles, qualifications, primaryRole,
+    clone, pad, todayISO, addDays, monthDays, viDate, weekday, toISO, daysUntil, checkCrew, normRole, splitRoles, qualifications, primaryRole,
     certFor, memberCert, covers, leaveOn, isWorking, employedOn, isParked, byName, byOrder, newTrip, sortMembers, indexBy, tripIssues,
     attendanceIndex, attendanceCode, sortPeople, applyOp, opTarget,
   };

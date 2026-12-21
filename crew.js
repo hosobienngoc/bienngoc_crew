@@ -70,6 +70,102 @@
     return out;
   }
 
+
+  /* ---------- Nhập hồ sơ từ Excel ---------- */
+  function importDialog() {
+    const result = h('div', { id: 'hrPlan' });
+    const file = h('input', { type: 'file', id: 'hrFile', accept: '.xlsx' });
+    let items = [];
+    let filterKind = 'all';
+    let applyBtn = null;
+    const KIND = { add: ['Thêm mới', 'ok'], update: ['Cập nhật', 'warn'], same: ['Không đổi', ''], skip: ['Bỏ qua', 'bad'] };
+    const shown = (v) => (v && v.number !== undefined ? `${v.number} ${v.expiry ? '· hạn ' + C.viDate(v.expiry) : ''}` : Array.isArray(v) ? v.join(', ') : /^\d{4}-\d{2}-\d{2}$/.test(String(v)) ? C.viDate(v) : String(v));
+    const selected = (it) => new Set(it.changes.filter((c) => c.on).map((c) => c.key));
+    const total = () => items.filter((it) => (it.kind === 'add' && it.on) || (it.kind === 'update' && it.on && it.changes.some((c) => c.on))).length;
+    const refresh = () => { if (applyBtn) { applyBtn.textContent = `Áp dụng (${total()} hồ sơ)`; applyBtn.disabled = !total(); } };
+    function drawPlan() {
+      const count = (k) => items.filter((x) => x.kind === k).length;
+      const conflicts = items.filter((x) => x.changes.some((c) => c.conflict)).length;
+      const tile = (n, l, tone) => h('div.stat-tile', { class: tone || '' }, h('b', null, String(n)), h('span', null, l));
+      const list = items.filter((x) => filterKind === 'all' ? x.kind !== 'same' : filterKind === 'conflict' ? x.changes.some((c) => c.conflict) : filterKind === 'warn' ? (x.warnings.length || (x.check || []).length) : x.kind === filterKind);
+      result.replaceChildren(
+        h('div.stat-tiles', null, tile(count('add'), 'Thêm mới', 'ok'), tile(count('update'), 'Cập nhật'), tile(conflicts, 'Có giá trị khác hồ sơ', conflicts ? 'warn' : ''), tile(count('same'), 'Không đổi'), tile(count('skip'), 'Bỏ qua', count('skip') ? 'bad' : '')),
+        h('p.muted', null, 'Ô trống trong hồ sơ được điền sẵn. Giá trị KHÁC với hồ sơ hiện có (nhãn đỏ) mặc định KHÔNG ghi đè – tích chọn nếu muốn thay.'),
+        select({ id: 'hrFilter', 'aria-label': 'Lọc', onchange: (e) => { filterKind = e.target.value; drawPlan(); } }, [['all', 'Cần xử lý (thêm, cập nhật)'], ['add', 'Chỉ thêm mới'], ['update', 'Chỉ cập nhật'], ['conflict', 'Có giá trị khác'], ['warn', 'Có cảnh báo'], ['skip', 'Bỏ qua'], ['same', 'Không đổi']], filterKind),
+        h('ul.rows.hr-items', null, list.slice(0, 150).map((it) => h('li', { class: 'hr-item', 'data-kind': it.kind },
+          h('label.check', null, it.kind === 'add' || it.kind === 'update' ? h('input', { type: 'checkbox', class: 'hr-on', checked: it.on, onchange: (e) => { it.on = e.target.checked; refresh(); } }) : null,
+            h('strong', null, it.rec.fields.name), ' ', badge(KIND[it.kind][0], KIND[it.kind][1]), it.person ? null : h('span.muted', null, ` dòng ${it.rec.row}`)),
+          it.note ? h('div.muted', null, it.note) : null,
+          it.kind === 'add' ? h('div.muted', null, ['boatId', 'roles', 'doc', 'phone'].map((k) => it.rec.fields[k] ? `${HRImport.LABEL[k]}: ${shown(it.rec.fields[k])}` : null).filter(Boolean).join(' · ')) : null,
+          it.kind === 'update' ? h('div.hr-changes', null, it.changes.map((c) => h('label.check.hr-change', null,
+            h('input', { type: 'checkbox', class: 'hr-chg', 'data-key': c.key, checked: c.on, onchange: (e) => { c.on = e.target.checked; if (c.on) it.on = true; refresh(); } }),
+            ` ${c.label}: `, c.old ? h('span.muted', null, shown(c.old) + ' → ') : null, h('b', null, shown(c.val)), c.conflict ? badge('khác hồ sơ', 'bad') : null))) : null,
+          (it.warnings || []).concat((it.check || []).map((x) => x.msg)).map((w) => h('div.muted.hr-warn', null, '⚠ ' + w))))),
+        list.length > 150 ? h('p.muted', null, `Đang hiện 150/${list.length} dòng đầu – dùng bộ lọc để xem tiếp.`) : document.createComment(''));
+      refresh();
+    }
+    async function load(f) {
+      result.replaceChildren(h('p.muted', null, 'Đang đọc tệp…'));
+      try {
+        const sheets = await HRImport.readXlsx(await f.arrayBuffer());
+        const parsed = HRImport.parseSheets(sheets, S.view.boats);
+        if (!parsed.records.length) throw Error('Tệp không có dòng nào có họ tên.');
+        items = HRImport.plan(parsed.records, S.view.crew, S.view.boats, C.todayISO());
+        for (const it of items) {
+          it.on = it.kind === 'update' || (it.kind === 'add' && !!it.after.boatId); // người không có tàu (văn phòng…) để bạn tự chọn
+          for (const c of it.changes) c.on = !c.conflict;
+          if (it.kind === 'update' && !it.changes.some((c) => c.on)) it.on = false;
+        }
+        filterKind = 'all';
+        drawPlan();
+        if (parsed.unknown.length) result.append(h('p.muted', null, 'Cột không dùng: ' + parsed.unknown.join(', ')));
+      } catch (e) {
+        result.replaceChildren(h('p.note.bad', null, e.message || String(e)));
+      }
+    }
+    file.onchange = () => file.files[0] && load(file.files[0]);
+    async function apply(close) {
+      const todo = items.filter((it) => (it.kind === 'add' && it.on) || (it.kind === 'update' && it.on && it.changes.some((c) => c.on)));
+      if (!todo.length) return;
+      applyBtn.disabled = true;
+      let done = 0;
+      for (const it of todo) {
+        const record = HRImport.merge(it, it.kind === 'add' ? null : selected(it), Store.newId('crew'));
+        record.certificates = (record.certificates || []).map((c) => (c.id === 'cert_new' ? Object.assign({}, c, { id: Store.newId('cert') }) : c));
+        record.role = record.primaryRole;
+        record.roles = [record.primaryRole, ...(record.concurrentRoles || [])].filter(Boolean).join(', ');
+        const cert = C.certFor(record, record.primaryRole);
+        record.certificate = cert.number;
+        record.expiry = cert.expiry;
+        await Store.change({ type: 'crew.save', record });
+        done++;
+      }
+      toast(`Đã nhập ${done} hồ sơ.`, 'ok');
+      close();
+      App.render();
+    }
+    modal('Nhập hồ sơ từ Excel', h('div.stack', null,
+      h('p.muted', null, 'Chọn tệp .xlsx có cột "Họ và tên" (dùng tệp xuất từ nút "Xuất danh mục Excel" hoặc file Hồ sơ chuẩn). Hệ thống ghép theo mã hồ sơ, số CCCD, mã nhân viên, rồi họ tên; bạn xem trước từng thay đổi trước khi ghi. Tệp chỉ đọc trên máy này.'),
+      file, result),
+    (close) => [button('Đóng', close), (applyBtn = button('Áp dụng (0 hồ sơ)', () => apply(close), 'primary', { id: 'hrApply', disabled: true }))], { wide: true });
+  }
+
+  /* ---------- Báo cáo hạn giấy tờ theo tàu ---------- */
+  function deadlineReport(data, today) {
+    const working = data.crew.filter((p) => (p.employmentStatus || 'working') === 'working');
+    const boat = (id) => (data.boats.find((b) => b.id === id) || {}).name || 'Chưa phân tàu';
+    const rows = [];
+    const noExpiry = [];
+    for (const p of working) {
+      for (const d of deadlines(p, today)) rows.push([boat(p.boatId), p.name, C.primaryRole(p), d.what, '', C.viDate(C.toISO(d.date)), String(d.n), d.n < 0 ? 'Đã hết hạn' : d.n <= 30 ? 'Còn ≤ 30 ngày' : d.n <= 90 ? 'Còn ≤ 90 ngày' : d.n <= 180 ? 'Còn ≤ 180 ngày' : 'Còn hạn']);
+      const certs = p.certificates || [];
+      if (!certs.length) noExpiry.push([boat(p.boatId), p.name, C.primaryRole(p), 'Chưa có bằng nào trong hồ sơ', '']);
+      for (const c of certs) if (!has(c.expiry)) noExpiry.push([boat(p.boatId), p.name, C.primaryRole(p), c.type || 'Bằng', c.number || '']);
+    }
+    rows.sort((a, b) => a[0].localeCompare(b[0], 'vi') || Number(a[6]) - Number(b[6]));
+    return { rows, noExpiry };
+  }
+
   Views.crew = function (root) {
     const data = S.view;
     const edit = App.canEdit();
@@ -92,6 +188,7 @@
       filter.missing ? button(`Đang lọc: thiếu ${(MISSING.find((m) => m[0] === filter.missing) || [])[1]} ✕`, () => { filter.missing = ''; App.render(); }, 'chip-on', { id: 'clearMissing' }) : null,
       h('span.grow.total-count', null, `${list.length} người`),
       button('Xuất danh mục Excel', async () => download(await Excel.directory(list), 'BienNgoc_DanhMucThuyenVien.xlsx')),
+      edit ? button('Nhập từ Excel', () => importDialog(), '', { id: 'hrImport' }) : null,
       edit ? button('+ Thêm thuyền viên', () => editor(null), 'primary', { id: 'addCrew' }) : null));
 
     root.append(h('div.scroll-x.cards-wrap', null, h('table.list.cards', null,
@@ -103,6 +200,19 @@
   };
 
   /* Thống kê hồ sơ: quân số, hạn giấy tờ, thông tin còn thiếu của người đang làm việc. */
+  function boatDeadlineTable(data, working, items, boatName) {
+    const ids = [...data.boats.map((b) => b.id), ''];
+    const rows = ids.map((id) => {
+      const people = working.filter((p) => (p.boatId || '') === id);
+      const mine = items.filter((x) => (x.p.boatId || '') === id);
+      return [id ? boatName(id) : 'Chưa phân tàu', people.length, mine.filter((x) => x.n < 0).length, mine.filter((x) => x.n >= 0 && x.n <= 30).length, mine.filter((x) => x.n > 30 && x.n <= 90).length,
+        people.filter((p) => (p.certificates || []).some((c) => !has(c.expiry))).length];
+    }).filter((r) => r[1]);
+    return h('div.scroll-x', null, h('table.cmp', { id: 'deadlineBoats' },
+      h('thead', null, h('tr', null, h('th.left', null, 'Tàu'), ['Đang làm', 'Đã hết hạn', 'Còn ≤ 30 ngày', '31–90 ngày', 'Bằng chưa có hạn'].map((x) => h('th.num', null, x)))),
+      h('tbody', null, rows.map((r) => h('tr', null, h('th.name', null, r[0]), r.slice(1).map((n, i) => h('td.num', { class: n && i >= 1 && i <= 2 ? 'bad' : '' }, String(n))))))));
+  }
+
   function statsPanel(data, today, boatName) {
     const all = data.crew;
     const working = all.filter((p) => (p.employmentStatus || 'working') === 'working');
@@ -128,6 +238,8 @@
       h('div.stat-chips', null,
         h('button', { type: 'button', class: 'chip' + (stat.bucket === 'all' ? ' on' : ''), onclick: () => { stat.bucket = 'all'; stat.page = 1; App.render(); } }, `Tất cả ≤ 90 ngày (${items.filter((x) => x.n <= 90).length})`),
         BUCKETS.map((b) => h('button', { type: 'button', class: `chip ${b[3]}` + (stat.bucket === b[0] ? ' on' : ''), 'data-bucket': b[0], onclick: () => { stat.bucket = b[0]; stat.page = 1; App.render(); } }, `${b[1]} (${items.filter((x) => inB(b, x)).length})`))),
+      h('div.actions', null, button('Xuất báo cáo hạn giấy tờ (Excel)', async () => { const r = deadlineReport(data, today); download(await Excel.deadlines(r.rows, r.noExpiry), 'BienNgoc_HanGiayTo.xlsx'); }, '', { id: 'exportDeadlines' })),
+      boatDeadlineTable(data, working, items, boatName),
       shown.length ? h('div.scroll-x', null, h('table.list.stat-deadlines', null,
         h('thead', null, h('tr', null, ['Thuyền viên', 'Tàu', 'Giấy tờ', 'Hạn', 'Còn lại'].map((x) => h('th', null, x)))),
         h('tbody', null, slice.map((x) => h('tr', { tabindex: 0, 'data-deadline': x.p.id, onclick: () => editor(x.p.id), onkeydown: (e) => e.key === 'Enter' && editor(x.p.id) },
@@ -173,8 +285,10 @@
       }), r)));
 
       const certs = p.certificates.map((c, i) => certBlock(c, i));
+      const problems = C.checkCrew(p);
       body.replaceChildren(
         contractBox(),
+        problems.length ? h('div.note.warn', { id: 'validBox' }, h('strong', null, 'Cần kiểm tra lại: '), h('ul.notes-list', null, problems.map((x) => h('li', null, badge(x.label, x.level === 'bad' ? 'bad' : 'warn'), ' ' + x.msg)))) : null,
         h('div.grid3', null,
           field('Họ và tên *', bind(p, 'name', { id: 'fName' })),
           field('Chức vụ *', select({ id: 'fRole', disabled: !edit, onchange: (e) => { p.primaryRole = e.target.value; p.concurrentRoles = p.concurrentRoles.filter((r) => r !== p.primaryRole); dirty = true; draw(); } }, [['', '— Chọn —'], ...C.REPORT_ROLES.map((r) => [r, r])], p.primaryRole)),

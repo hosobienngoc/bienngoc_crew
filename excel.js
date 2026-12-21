@@ -459,5 +459,12 @@
     return workbook([{ name: 'Doi chieu nghi', rows, widths: [6, 26, 18, 14, 16, 16, 24, 24, 24, 20] }]);
   }
 
-  self.Excel = { daily, attendance, directory, plan, roles, compare };
+  function deadlines(rows, noExpiry) {
+    return workbook([
+      { name: 'Han giay to', rows: [['Tàu', 'Thuyền viên', 'Chức vụ', 'Giấy tờ', 'Số', 'Hạn', 'Còn lại (ngày)', 'Tình trạng'], ...rows], widths: [18, 26, 18, 24, 14, 12, 14, 18] },
+      { name: 'Chua co han', rows: [['Tàu', 'Thuyền viên', 'Chức vụ', 'Giấy tờ', 'Số bằng'], ...noExpiry], widths: [18, 26, 18, 30, 16] },
+    ]);
+  }
+
+  self.Excel = { daily, attendance, directory, plan, roles, compare, deadlines };
 })();
