@@ -175,6 +175,39 @@
     })));
   }
 
+  /* Thông báo email: báo cáo tháng và cảnh báo giấy tờ hết hạn. */
+  let notify = null;
+  async function notifyLoad() {
+    notify = { loading: true };
+    try { notify = await Store.call('notify.get'); } catch (e) { notify = { error: e.message }; }
+    App.render();
+  }
+  function notifyCard() {
+    if (!notify) notifyLoad();
+    if (!notify || notify.loading) return h('section.card', { id: 'notifyCard' }, h('h2', null, 'Thông báo qua email'), h('p.muted', null, 'Đang đọc…'));
+    if (notify.error) return h('section.card', { id: 'notifyCard' }, h('h2', null, 'Thông báo qua email'), h('p.note.bad', null, notify.error));
+    const emails = h('textarea', { id: 'notifyEmails', rows: 2, placeholder: 'ten@congty.vn, ten2@congty.vn', value: (notify.config.emails || []).join(', ') });
+    const monthly = h('input', { type: 'checkbox', id: 'notifyMonthly', checked: notify.config.monthly });
+    const expiry = h('input', { type: 'checkbox', id: 'notifyExpiry', checked: notify.config.expiry });
+    const current = () => ({ emails: emails.value, monthly: monthly.checked, expiry: expiry.checked });
+    return h('section.card', { id: 'notifyCard' }, h('h2', null, 'Thông báo qua email'),
+      h('p.muted', null, 'Hệ thống tự gửi báo cáo công và nghỉ của tháng trước vào đầu tháng, và nhắc khi hợp đồng, bằng cấp, sổ thuyền viên, giấy khám sức khoẻ còn 30, 14, 7 ngày hoặc hết hạn. Địa chỉ nhận chỉ lưu trên máy chủ, tài khoản khác không xem được.'),
+      field('Địa chỉ email nhận (tối đa 10, cách nhau bằng dấu phẩy)', emails),
+      h('div.chips', null, h('label.check', null, monthly, ' Báo cáo công và nghỉ hằng tháng'), h('label.check', null, expiry, ' Cảnh báo giấy tờ sắp hết hạn')),
+      notify.lastMonthly ? h('p.muted', null, `Báo cáo gần nhất đã gửi: tháng ${notify.lastMonthly.slice(5)}/${notify.lastMonthly.slice(0, 4)}.`) : null,
+      h('div.actions', null,
+        button('Lưu', async () => {
+          try { notify = Object.assign(await Store.call('notify.save', current()), { lastMonthly: notify.lastMonthly }); toast('Đã lưu cài đặt thông báo.', 'ok'); App.render(); } catch (e) { toast(e.message, 'bad'); }
+        }, 'primary', { id: 'notifySave' }),
+        button('Gửi thử', async () => {
+          try {
+            notify = Object.assign(await Store.call('notify.save', current()), { lastMonthly: notify.lastMonthly });
+            const r = await Store.call('notify.test');
+            toast(`Đã gửi thử tới ${r.sent} địa chỉ. Kiểm tra hộp thư (cả thư rác).`, 'ok');
+          } catch (e) { toast(e.message, 'bad'); }
+        }, '', { id: 'notifyTest' })));
+  }
+
   /* Sức khoẻ dữ liệu: dung lượng, bản ghi thừa và các điểm cần rà soát trong hồ sơ. */
   let health = null;
   let healthOpen = false;
@@ -228,7 +261,7 @@
         health.storage ? h('div.scroll-x', null, h('table.cmp', { id: 'healthDrive' },
           h('thead', null, h('tr', null, h('th.left', null, 'Thư mục Drive'), h('th.num', null, 'Số tệp'), h('th.num', null, 'Dung lượng'))),
           h('tbody', null, health.storage.folders.sort((a, b) => b.bytes - a.bytes).map((f) => h('tr', null, h('th.name', null, f.name), h('td.num', null, String(f.files)), h('td.num', null, size(f.bytes))))))) : h('p.muted', null, 'Dung lượng Drive sẽ hiện sau lần dọn đầu tiên (hằng đêm hoặc bấm nút bên dưới).'),
-        h('p.muted', null, `Tự dọn mỗi đêm: nhật ký quá ${health.policy.auditDays} ngày, dòng xoá quá ${health.policy.tombDays} ngày, sao lưu cũ (giữ ${health.policy.keepDaily} bản gần nhất và 1 bản đầu mỗi tháng trong ${health.policy.keepMonths} tháng). Ảnh danh bạ, bằng cấp và hợp đồng không bị xoá tự động.`),
+        h('p.muted', null, `Tự dọn mỗi đêm: ảnh danh bạ tàu quá ${health.policy.photoDays} ngày (xoá ảnh, giữ kết quả đối chiếu), nhật ký quá ${health.policy.auditDays} ngày, dòng xoá quá ${health.policy.tombDays} ngày, sao lưu cũ (giữ ${health.policy.keepDaily} bản gần nhất và 1 bản đầu mỗi tháng trong ${health.policy.keepMonths} tháng). Ảnh bằng cấp và hợp đồng không bị xoá tự động.`),
         button('Dọn dữ liệu ngay', async () => {
           if (!(await confirmBox('Dọn dữ liệu ngay', 'Hệ thống sẽ sao lưu rồi xoá các dòng và nhật ký đã quá hạn. Dữ liệu đang dùng không bị ảnh hưởng.', 'Dọn'))) return;
           try {
@@ -354,7 +387,7 @@
     }
     // Giữ nguyên khung nạp dữ liệu khi trang vẽ lại để không mất tệp đã chọn.
     importNode = importNode || importCard();
-    root.append(usersCard(), rolesCard(), aiCard(), importNode, boatsCard(), healthCard(), logCard());
+    root.append(usersCard(), rolesCard(), aiCard(), importNode, boatsCard(), notifyCard(), healthCard(), logCard());
   };
   Store.on((reason) => {
     if (reason === 'logout') {
@@ -363,6 +396,7 @@
       importNode = null;
       roleDraft = null;
       health = null;
+      notify = null;
       healthOpen = false;
     }
   });

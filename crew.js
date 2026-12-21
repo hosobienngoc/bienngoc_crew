@@ -14,23 +14,49 @@
     ['boatId', 'Tàu mặc định', (p) => !has(p.boatId)], ['department', 'Vị trí theo hợp đồng', (p) => !has(p.department)],
     ['contractNumber', 'Số hợp đồng', (p) => !has(p.contractNumber)], ['contractStart', 'Ngày bắt đầu hợp đồng', (p) => !has(p.contractStart)],
     ['contractEnd', 'Hạn hợp đồng', (p) => has(p.contractType) && p.contractType !== 'indefinite' && !has(p.contractEnd)],
+    ['taxCode', 'Mã số thuế', (p) => !has(p.taxCode)], ['socialInsurance', 'Số sổ BHXH', (p) => !has(p.socialInsurance)],
+    ['seamanBook', 'Sổ thuyền viên', (p) => !has(p.seamanBook)], ['emergencyPhone', 'Liên hệ khẩn cấp', (p) => !has(p.emergencyPhone)],
     ['certificates', 'Bằng cấp', (p) => !(p.certificates || []).length],
     ['certExpiry', 'Bằng chưa có ngày hết hạn', (p) => (p.certificates || []).some((c) => !has(c.expiry))],
   ];
   const missingOf = (p) => MISSING.filter(([, , f]) => f(p)).map(([k, label]) => [k, label]);
 
   /* Các giấy tờ có hạn của một người: hợp đồng có thời hạn và từng bằng. */
+  /* Các mốc hạn bổ sung trong hồ sơ nhân sự. */
+  const DATE_FIELDS = [['seamanBookExpiry', 'Sổ thuyền viên'], ['healthCheckExpiry', 'Khám sức khoẻ'], ['probationEnd', 'Hết thử việc']];
+
   function deadlines(p, today) {
     const out = [];
+    for (const [k, what] of DATE_FIELDS) if (has(p[k])) out.push({ what, date: p[k], n: C.daysUntil(p[k], today) });
     if (p.contractType !== 'indefinite' && p.contractEnd) out.push({ what: 'Hợp đồng', date: p.contractEnd, n: C.daysUntil(p.contractEnd, today) });
     for (const c of p.certificates || []) if (has(c.expiry)) out.push({ what: c.type || 'Bằng', date: c.expiry, n: C.daysUntil(c.expiry, today) });
     return out.filter((x) => x.n !== null);
   }
 
+  /* Các nhóm thông tin nhân sự bổ sung: [khoá, nhãn, loại nhập, gợi ý]. */
+  const SECTIONS = [
+    ['Thông tin cá nhân bổ sung', [
+      ['employeeCode', 'Mã nhân viên'], ['maritalStatus', 'Tình trạng hôn nhân', ['', 'Độc thân', 'Đã kết hôn', 'Đã ly hôn', 'Khác']], ['ethnicity', 'Dân tộc'],
+      ['educationLevel', 'Trình độ học vấn', ['', 'THCS', 'THPT', 'Trung cấp', 'Cao đẳng', 'Đại học', 'Sau đại học']], ['major', 'Chuyên ngành'], ['dependents', 'Số người phụ thuộc', 'number'],
+      ['email', 'Email', 'email'], ['currentAddress', 'Nơi ở hiện tại']]],
+    ['Giấy tờ, bảo hiểm và thuế', [
+      ['docIssueDate', 'Ngày cấp CCCD', 'date'], ['docIssuePlace', 'Nơi cấp CCCD'], ['taxCode', 'Mã số thuế cá nhân'],
+      ['socialInsurance', 'Số sổ BHXH'], ['healthInsurance', 'Số thẻ BHYT'], ['seamanBook', 'Số sổ thuyền viên'],
+      ['seamanBookExpiry', 'Hạn sổ thuyền viên', 'date'], ['healthCheckExpiry', 'Hạn giấy khám sức khoẻ', 'date'], ['probationEnd', 'Hết thử việc', 'date']]],
+    ['Liên hệ khẩn cấp', [['emergencyName', 'Họ tên người liên hệ'], ['emergencyRelation', 'Quan hệ'], ['emergencyPhone', 'Điện thoại', 'tel']]],
+    ['Tài khoản ngân hàng (chỉ Quản trị và Điều hành thấy)', [['bankName', 'Ngân hàng'], ['bankAccount', 'Số tài khoản', 'numeric'], ['bankHolder', 'Chủ tài khoản']]],
+  ];
+  const openSections = new Set();
+
   const MAX_SIDE = 1800;
 
   function alerts(p, today) {
     const out = [];
+    for (const [k, what] of DATE_FIELDS) {
+      const n = has(p[k]) ? C.daysUntil(p[k], today) : null;
+      if (n !== null && n < 0) out.push([`${what} hết hạn`, 'bad']);
+      else if (n !== null && n <= 30) out.push([`${what} còn ${n} ngày`, 'warn']);
+    }
     if (p.contractType !== 'indefinite' && p.contractEnd) {
       const n = C.daysUntil(p.contractEnd, today);
       if (n !== null && n < 0) out.push(['Hợp đồng hết hạn', 'bad']);
@@ -160,6 +186,11 @@
           field('Quê quán', bind(p, 'hometown', { id: 'fHometown' })),
           field('Địa chỉ thường trú', bind(p, 'address', { id: 'fAddress' })),
           field('Điện thoại', bind(p, 'phone', { inputmode: 'tel' }))),
+        ...SECTIONS.map(([title, fields]) => h('details', { open: openSections.has(title), ontoggle: (e) => { if (e.target.open) openSections.add(title); else openSections.delete(title); } },
+          h('summary', null, title, fields.some(([k]) => has(p[k])) ? h('span.badge.ok', null, ` ${fields.filter(([k]) => has(p[k])).length}/${fields.length}`) : h('span.muted', null, ' chưa nhập')),
+          h('div.grid3', null, fields.map(([k, label, kind]) => field(label, Array.isArray(kind)
+            ? sel(p, k, kind.map((v) => [v, v || '—']), label)
+            : bind(p, k, kind === 'numeric' || kind === 'tel' ? { inputmode: kind, id: 'f_' + k } : { type: kind || 'text', id: 'f_' + k })))))),
         h('fieldset', null, h('legend', null, 'Chức vụ kiêm nhiệm'), concurrent),
         h('fieldset', null, h('legend', null, 'Bằng cấp / chứng chỉ'), certs,
           edit ? button('+ Thêm bằng cấp', () => {

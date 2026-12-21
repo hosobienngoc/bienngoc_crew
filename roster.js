@@ -86,6 +86,7 @@
   }
   function photo(r, q) {
     if (q) return h('figure.roster-photo', null, h('img', { src: `data:${q.mimeType};base64,${q.base64}`, alt: 'Ảnh danh bạ đang chờ gửi' }), h('figcaption', null, 'Ảnh đang chờ gửi lên máy chủ.'));
+    if (r.expired) return h('figure.roster-photo', null, h('p.note', null, 'Ảnh danh bạ này đã được xoá tự động sau 45 ngày để tiết kiệm bộ nhớ. Kết quả đối chiếu và duyệt vẫn được giữ.'));
     const item = load(r);
     if (item.error) {
       return h('figure.roster-photo', null, h('p.note.bad', null, 'Chưa xem được ảnh: ' + item.error),
