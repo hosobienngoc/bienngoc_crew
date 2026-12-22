@@ -224,7 +224,7 @@
   }
 
   /* Kiểm tra logic hồ sơ: không chặn lưu, chỉ nhắc. Trả về [{ key, label, level: 'bad'|'warn', msg }]. */
-  function checkCrew(p, today) {
+  function checkCrew(p, today, all) {
     const out = [];
     const add = (key, label, level, msg) => out.push({ key, label, level, msg });
     today = today || todayISO();
@@ -261,7 +261,96 @@
     for (const d of p.dependentsList || []) {
       if (String(d.dob || '').trim() && !toISO(d.dob)) { add('depDob', 'Ngày sinh người phụ thuộc sai định dạng', 'warn', `Người phụ thuộc "${d.name || ''}" cần ngày sinh dd/mm/yyyy.`); break; }
     }
+    if (all) return out;
+    const done = new Set(p.checkedKeys || []);
+    return out.filter((x) => !done.has(x.key));
+  }
+
+  /* ---------- Giai đoạn 2: hợp đồng, thâm niên, nghỉ việc ---------- */
+  const OFFBOARD = [['handover', 'Bàn giao tài sản, hồ sơ'], ['finalPay', 'Chốt công và lương cuối'], ['bhxh', 'Báo giảm BHXH, BHYT'], ['records', 'Lưu hồ sơ nghỉ việc']];
+  const CONTRACT_TYPES = { fixed: 'Có thời hạn', indefinite: 'Không xác định thời hạn', probation: 'Thử việc', seasonal: 'Thời vụ' };
+
+  /* Thâm niên từ ngày bắt đầu làm, trừ các giai đoạn nghỉ dài (p.serviceGaps) nằm trong thời gian làm việc. */
+  function seniority(p, today) {
+    today = today || todayISO();
+    const start = toISO(p.hireDate);
+    if (!start) return null;
+    const term = toISO(p.terminationDate);
+    const end = term && term < today ? term : today;
+    if (end < start) return { start, end, days: 0, gapDays: 0, years: 0, months: 0, future: true };
+    const day = (iso) => Date.parse(iso + 'T00:00:00Z') / 86400000;
+    let gap = 0;
+    for (const g of p.serviceGaps || []) {
+      const a = toISO(g.from), b = toISO(g.to) || end;
+      if (!a) continue;
+      const from = a > start ? a : start, to = b < end ? b : end;
+      if (to > from) gap += day(to) - day(from);
+    }
+    const days = Math.max(0, day(end) - day(start) - gap);
+    // Số tháng đủ theo lịch, tính từ ngày bắt đầu đến ngày kết thúc đã trừ thời gian nghỉ.
+    const eff = addDays(end, -gap);
+    let total = (Number(eff.slice(0, 4)) - Number(start.slice(0, 4))) * 12 + Number(eff.slice(5, 7)) - Number(start.slice(5, 7));
+    if (eff.slice(8, 10) < start.slice(8, 10)) total--;
+    total = Math.max(0, total);
+    const years = Math.floor(total / 12);
+    const o = { start, end, days, gapDays: gap, years, months: total - years * 12 };
+    // Mốc kế tiếp (5, 10, 15... năm): ngày đạt mốc = bắt đầu + mốc năm + tổng ngày nghỉ (xấp xỉ).
+    const nextYears = (Math.floor(years / 5) + 1) * 5;
+    const date = addDays(start, Math.round(nextYears * 365.25 + gap));
+    o.next = { years: nextYears, date, n: daysUntil(date, today) };
+    return o;
+  }
+  const seniorityText = (s) => (!s ? '' : s.years ? `${s.years} năm${s.months ? ' ' + s.months + ' tháng' : ''}` : `${s.months} tháng`);
+
+  /* Mốc thâm niên tròn 5 năm: vừa qua (≤ 30 ngày) hoặc sắp tới (≤ 90 ngày). Dùng ngày thực tế đạt mốc. */
+  function milestone(p, today) {
+    today = today || todayISO();
+    const s = seniority(p, today);
+    if (!s || s.future || p.terminationDate && toISO(p.terminationDate) < today) return null;
+    const gapShift = s.gapDays;
+    for (const y of [Math.floor(s.years / 5) * 5, (Math.floor(s.years / 5) + 1) * 5]) {
+      if (y < 5) continue;
+      const date = addDays(s.start, Math.round(y * 365.25 + gapShift));
+      const n = daysUntil(date, today);
+      if (n >= -30 && n <= 90) return { years: y, date, n };
+    }
+    return null;
+  }
+
+  /* Tình trạng hợp đồng của một người đang làm việc. Trả về danh sách vấn đề (có thể rỗng). */
+  function contractIssues(p, today) {
+    today = today || todayISO();
+    const out = [];
+    const add = (key, label, level, n, date) => out.push({ key, label, level, n, date });
+    const type = p.contractType || '';
+    const end = toISO(p.contractEnd);
+    if (!type && !String(p.contractNumber || '').trim() && !toISO(p.contractStart) && !end) add('none', 'Chưa có thông tin hợp đồng', 'warn', null, '');
+    if (end && type !== 'indefinite') {
+      const n = daysUntil(end, today);
+      if (n < 0) add('expired', `Hợp đồng đã hết hạn ${-n} ngày`, 'bad', n, end);
+      else if (n <= 30) add('d30', `Hợp đồng còn ${n} ngày`, 'bad', n, end);
+      else if (n <= 60) add('d60', `Hợp đồng còn ${n} ngày`, 'warn', n, end);
+    }
+    if (type === 'fixed' && !end) add('noEnd', 'Hợp đồng có thời hạn nhưng chưa ghi ngày hết hạn', 'warn', null, '');
+    const pe = toISO(p.probationEnd);
+    if (pe) {
+      const n = daysUntil(pe, today);
+      if (n >= -7 && n <= 15) add('probation', n < 0 ? 'Đã quá hạn thử việc' : `Hết thử việc sau ${n} ngày`, 'warn', n, pe);
+    }
+    // Bộ luật Lao động: hợp đồng xác định thời hạn tối đa 36 tháng, ký tối đa 2 lần rồi phải chuyển không xác định thời hạn.
+    const s = seniority(p, today);
+    if (type === 'fixed' && s && !s.future && s.days > 36 * 30.4375) add('over36', `Làm trên 36 tháng theo hợp đồng có thời hạn (${seniorityText(s)}) – xem xét ký không xác định thời hạn`, 'warn', null, '');
     return out;
+  }
+
+  /* Nghỉ việc: đã có ngày nghỉ hoặc trạng thái "Đã nghỉ việc" mà chưa xong các việc cần làm. */
+  function offboarding(p, today) {
+    today = today || todayISO();
+    const term = toISO(p.terminationDate);
+    if (p.employmentStatus !== 'left' && !term) return null;
+    const done = p.offboarding || {};
+    const open = OFFBOARD.filter(([k]) => !done[k]);
+    return { term, upcoming: !!term && term > today, days: term ? -daysUntil(term, today) : null, open, complete: !open.length };
   }
 
   function normRole(x) {
@@ -608,7 +697,7 @@
 
   const api = { WORK_ATT_CODES, attTotals, planCompare, PLAN_STATUS, PLAN_MAX_DEFAULT, planMax, isCook, planPeople, planCheck, tickets, tripTotal, matchRoster, roleFromText,
     ROLE_NAMES, REPORT_ROLES, BUILTIN_ROLES, applyRoles, DEFAULT_AREAS, AREAS, applyAreas, areaOf, isBoatCrew, parseCode, formatCode, maxCode, nextEmployeeCode, DEPARTMENTS, LEAVE_TYPES, ATT_CODES, LEAVE_ATT_CODES, STATUS, EMPLOYMENT, TRIP_DEFAULTS, P_LIMIT_DEFAULT,
-    clone, pad, todayISO, addDays, monthDays, viDate, weekday, toISO, daysUntil, checkCrew, normRole, splitRoles, qualifications, primaryRole,
+    clone, pad, todayISO, addDays, monthDays, viDate, weekday, toISO, daysUntil, checkCrew, OFFBOARD, CONTRACT_TYPES, seniority, seniorityText, milestone, contractIssues, offboarding, normRole, splitRoles, qualifications, primaryRole,
     certFor, memberCert, covers, leaveOn, isWorking, employedOn, isParked, byName, byOrder, newTrip, sortMembers, indexBy, tripIssues,
     attendanceIndex, attendanceCode, sortPeople, applyOp, opTarget,
   };

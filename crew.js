@@ -267,6 +267,7 @@
   }
 
   Views.crew.alerts = alerts;
+  Views.crew.open = (id) => editor(id);
   Views.crew.showAlerts = () => Object.assign(filter, { boat: '', q: '', status: 'working', alert: true, missing: '' });
 
   /* Mã nhân viên kế tiếp theo khu vực của hồ sơ (chỉ để gợi ý/ghi nhận; máy chủ cấp mã chính thức nếu trùng). */
@@ -308,7 +309,7 @@
       const problems = C.checkCrew(p);
       body.replaceChildren(
         contractBox(),
-        problems.length ? h('div.note.warn', { id: 'validBox' }, h('strong', null, 'Cần kiểm tra lại: '), h('ul.notes-list', null, problems.map((x) => h('li', null, badge(x.label, x.level === 'bad' ? 'bad' : 'warn'), ' ' + x.msg)))) : document.createComment(''),
+        problems.length ? h('div.note.warn', { id: 'validBox' }, h('strong', null, 'Cần kiểm tra lại: '), h('ul.notes-list', null, problems.map((x) => h('li', null, badge(x.label, x.level === 'bad' ? 'bad' : 'warn'), ' ' + x.msg, edit ? button('Đã xác minh, đúng', () => { p.checkedKeys = [...(p.checkedKeys || []), x.key]; dirty = true; draw(); }, 'ghost', { 'data-verify': x.key }) : null)))) : document.createComment(''),
         h('div.grid5', null,
           field('Mã nhân viên', h('div.inline', null, h('input', { id: 'f_employeeCode', value: p.employeeCode || '', disabled: !edit || codeLocked, readOnly: codeLocked, placeholder: 'Tự cấp ' + (nextCodeFor(p) || ''), oninput: (e) => { p.employeeCode = e.target.value; dirty = true; } }),
             edit && !has(p.employeeCode) && nextCodeFor(p) ? button('Cấp ' + nextCodeFor(p), () => { p.employeeCode = nextCodeFor(p); dirty = true; draw(); }, '', { id: 'giveCode' }) : null),
@@ -319,6 +320,8 @@
           field('Chức vụ *', select({ id: 'fRole', disabled: !edit, onchange: (e) => { p.primaryRole = e.target.value; p.concurrentRoles = p.concurrentRoles.filter((r) => r !== p.primaryRole); dirty = true; draw(); } }, [['', '— Chọn —'], ...C.REPORT_ROLES.map((r) => [r, r])], p.primaryRole))),
         h('fieldset', null, h('legend', null, 'Chức vụ kiêm nhiệm'), concurrent),
         ...SECTIONS.slice(0, 3).map(section),
+        serviceBox(),
+        offboardBox(),
         h('details', { open: openCerts, id: 'certsBox', ontoggle: (e) => (openCerts = e.target.open) },
           h('summary', null, 'Bằng cấp / chứng chỉ', (p.certificates || []).length ? h('span.badge.ok', null, ` ${p.certificates.length}`) : h('span.muted', null, ' chưa nhập')), certs,
           edit ? button('+ Thêm bằng cấp', () => {
@@ -371,6 +374,35 @@
         h('div.grid3', null, field('Số người phụ thuộc', bind(p, 'dependents', { id: 'f_dependents', inputmode: 'numeric' }), list.length && count !== list.length ? `Đã nhập chi tiết ${list.length} người` : 'Tổng số người đã đăng ký phụ thuộc')),
         ...list.map(row),
         edit ? button('+ Thêm người phụ thuộc', () => { list.push({ id: Store.newId('dep'), name: '', dob: '', gender: '', relation: '' }); dirty = true; openSections.add(title); closedSections.delete(title); draw(); }, '', { id: 'addDep' }) : null);
+    }
+
+
+    /* Thâm niên tự tính từ ngày bắt đầu làm, trừ các giai đoạn nghỉ dài. */
+    function serviceBox() {
+      const title = 'Thâm niên và giai đoạn nghỉ dài';
+      const gaps = (p.serviceGaps = p.serviceGaps || []);
+      const s = C.seniority(p);
+      const dateIn = (g, k, label) => h('input', { type: 'date', value: g[k] || '', disabled: !edit, 'aria-label': label, oninput: (e) => { g[k] = e.target.value; dirty = true; } });
+      return h('details', { open: openSections.has(title) || (gaps.length > 0 && !closedSections.has(title)), id: 'serviceBox', ontoggle: (e) => { if (e.target.open) { openSections.add(title); closedSections.delete(title); } else { openSections.delete(title); closedSections.add(title); } } },
+        h('summary', null, title, s && !s.future ? h('span.badge.ok', null, ' ' + C.seniorityText(s)) : h('span.muted', null, ' chưa có ngày bắt đầu làm')),
+        s && !s.future ? h('p', { id: 'seniorityText' }, h('strong', null, C.seniorityText(s)), ` (từ ${C.viDate(s.start)}${s.gapDays ? `, đã trừ ${s.gapDays} ngày nghỉ dài` : ''}). `, s.next && !toEnd(p) ? `Mốc ${s.next.years} năm: ${C.viDate(s.next.date)}.` : '') : h('p.muted', null, 'Nhập "Ngày bắt đầu làm" để tính thâm niên.'),
+        ...gaps.map((g, i) => h('div.gap-row', { 'data-gap': i },
+          field('Nghỉ từ ngày', dateIn(g, 'from', 'Nghỉ từ ngày')), field('Đến ngày', dateIn(g, 'to', 'Đến ngày')),
+          field('Lý do', h('input', { value: g.note || '', disabled: !edit, placeholder: 'Nghỉ không lương, ốm dài ngày…', oninput: (e) => { g.note = e.target.value; dirty = true; } })),
+          edit ? button('Xoá', () => { gaps.splice(i, 1); dirty = true; draw(); }, 'ghost danger') : null)),
+        edit ? button('+ Thêm giai đoạn nghỉ dài', () => { gaps.push({ from: '', to: '', note: '' }); dirty = true; openSections.add(title); closedSections.delete(title); draw(); }, '', { id: 'addGap' }) : null,
+        h('p.muted', null, 'Chỉ nhập các đợt nghỉ dài không tính thâm niên (nghỉ không lương, nghỉ việc rồi quay lại…).'));
+    }
+    const toEnd = (x) => x.employmentStatus === 'left' || !!C.toISO(x.terminationDate);
+
+    /* Các việc cần làm khi nghỉ việc. */
+    function offboardBox() {
+      const o = C.offboarding(p);
+      if (!o) return document.createComment('');
+      const done = (p.offboarding = p.offboarding || {});
+      return h('fieldset', { id: 'offboardBox' }, h('legend', null, 'Việc cần làm khi nghỉ việc', o.complete ? h('span.badge.ok', null, ' đã xong') : h('span.badge.warn', null, ` còn ${o.open.length} việc`)),
+        o.term ? h('p.muted', null, `Ngày nghỉ việc: ${C.viDate(o.term)}${o.upcoming ? ' (sắp tới)' : ''}`) : null,
+        h('div.chips', null, C.OFFBOARD.map(([k, label]) => h('label.check', null, h('input', { type: 'checkbox', checked: !!done[k], disabled: !edit, 'data-off': k, onchange: (e) => { if (e.target.checked) done[k] = true; else delete done[k]; dirty = true; draw(); } }), label))));
     }
 
     /* ---------- Tệp hợp đồng lao động ---------- */
@@ -581,6 +613,7 @@
         toast('Hãy chọn tàu mặc định.', 'bad');
         return false;
       }
+      p.serviceGaps = (p.serviceGaps || []).filter((g) => has(g.from));
       p.dependentsList = (p.dependentsList || []).filter((d) => has(d.name) || has(d.dob));
       if (p.dependentsList.length && !has(p.dependents)) p.dependents = String(p.dependentsList.length);
       if (!has(p.employeeCode)) p.employeeCode = nextCodeFor(p);

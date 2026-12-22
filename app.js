@@ -13,6 +13,7 @@
     { id: 'plan', label: 'Lịch nghỉ dự kiến', short: 'Dự kiến', icon: '🗓', roles: ['admin', 'coord', 'staff', 'manager'] },
     { id: 'attendance', label: 'Bảng công', icon: '▦', roles: ['admin', 'coord', 'staff', 'manager'] },
     { id: 'crew', label: 'Hồ sơ thuyền viên', short: 'Hồ sơ', icon: '👤', roles: ['admin', 'coord', 'manager'] },
+    { id: 'hr', label: 'Nhân sự', icon: '🧾', roles: ['admin', 'coord', 'manager'] },
     { id: 'admin', label: 'Quản trị', icon: '⚙', roles: ['admin'] },
   ];
 
@@ -186,7 +187,7 @@
 
   function accountMenu() {
     modal(S.user.name || S.user.username, h('div.stack', null,
-      h('p.muted', null, `Tài khoản ${S.user.username} · ${C.ROLE_NAMES[S.user.role]} · phiên bản 1.25.1`)),
+      h('p.muted', null, `Tài khoản ${S.user.username} · ${C.ROLE_NAMES[S.user.role]} · phiên bản 1.26.0`)),
     (close) => [
       button('Đổi mật khẩu', () => { close(); changeDialog(); }),
       button('Đăng xuất', async () => {

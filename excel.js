@@ -466,5 +466,8 @@
     ]);
   }
 
-  self.Excel = { daily, attendance, directory, plan, roles, compare, deadlines };
+  /* Bảng tính đơn giản: sheets = [{ name, rows, widths }]. */
+  const simple = (sheets) => workbook(sheets);
+
+  self.Excel = { simple, daily, attendance, directory, plan, roles, compare, deadlines };
 })();
