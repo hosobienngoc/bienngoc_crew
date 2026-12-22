@@ -200,7 +200,8 @@
       h('label.check', null, h('input', { type: 'checkbox', checked: filter.alert, onchange: (e) => { filter.alert = e.target.checked; App.render(); } }), 'Sắp/đã hết hạn'),
       filter.missing ? button(`Đang lọc: thiếu ${(MISSING.find((m) => m[0] === filter.missing) || [])[1]} ✕`, () => { filter.missing = ''; App.render(); }, 'chip-on', { id: 'clearMissing' }) : null,
       h('span.grow.total-count', null, `${list.length} người`),
-      button('Xuất danh mục Excel', async () => download(await Excel.directory(list), 'BienNgoc_DanhMucThuyenVien.xlsx')),
+      button('Xuất Excel (chọn cột)', () => ExportCols.dialog(list, data, 'BienNgoc_ThuyenVien.xlsx'), '', { id: 'exportPick' }),
+      button('Xuất danh mục chuẩn', async () => download(await Excel.directory(list), 'BienNgoc_DanhMucThuyenVien.xlsx'), 'ghost', { title: 'Đủ cột theo mẫu chuẩn, dùng để lưu trữ hoặc nhập lại' }),
       edit ? button('+ Thêm thuyền viên', () => editor(null), 'primary', { id: 'addCrew' }) : null));
 
     root.append(h('div.scroll-x.cards-wrap', null, h('table.list.cards', null,

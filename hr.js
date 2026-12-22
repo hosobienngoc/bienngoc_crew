@@ -50,7 +50,7 @@
         UI.select({ id: 'hrArea', 'aria-label': 'Khu vực', onchange: (e) => { st.area = e.target.value; st.page = 1; App.render(); } }, [['', 'Mọi khu vực'], ...C.AREAS.map((a) => [a.id, a.name])], st.area),
         UI.select({ id: 'hrStatus', 'aria-label': 'Trạng thái', onchange: (e) => { st.status = e.target.value; st.page = 1; App.render(); } }, [['', 'Mọi trạng thái'], ...Object.entries(C.EMPLOYMENT)], st.status),
         h('span.grow.total-count', null, `${list.length} người`),
-        button('Xuất danh sách (Excel)', async () => UI.download(await Excel.directory(list), 'BienNgoc_DanhSachNhanSu.xlsx'), '', { id: 'hrListExport' }),
+        button('Xuất Excel (chọn cột)', () => ExportCols.dialog(list, data, 'BienNgoc_NhanSu.xlsx'), '', { id: 'hrListExport' }),
         edit ? button('Nhập từ Excel', () => Views.crew.importDialog(), '', { id: 'hrImport' }) : null,
         edit ? button('+ Thêm nhân viên', () => Views.crew.add(staffArea), 'primary', { id: 'addStaff' }) : null),
       pg.items.length ? h('div.scroll-x', null, h('table.list', { id: 'staffTable' }, h('thead', null, h('tr', null, ['Mã', 'Họ tên', 'Khu vực / tàu', 'Chức vụ', 'Điện thoại', 'Bắt đầu làm', 'Thâm niên', 'Hợp đồng', 'Trạng thái'].map((x) => h('th', null, x)))),
