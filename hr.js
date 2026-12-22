@@ -4,9 +4,9 @@
   const { h, button, badge, toast } = UI;
   const C = Core;
   const S = Store.state;
-  const st = { sec: 'contract', filter: 'all', q: '', page: 1 };
+  const st = { sec: 'list', filter: 'all', q: '', page: 1, area: '', status: 'working' };
   const PAGE = 15;
-  const SECTIONS = [['contract', 'Hợp đồng'], ['seniority', 'Thâm niên'], ['leaving', 'Nghỉ việc'], ['verify', 'Cần đối chiếu']];
+  const SECTIONS = [['list', 'Danh sách'], ['contract', 'Hợp đồng'], ['seniority', 'Thâm niên'], ['leaving', 'Nghỉ việc'], ['verify', 'Cần đối chiếu']];
 
   const active = (data) => data.crew.filter((p) => (p.employmentStatus || 'working') === 'working');
   const boatName = (data, p) => ((C.areaOf(p) || {}).boats === false ? (C.areaOf(p) || {}).name : (data.boats.find((b) => b.id === p.boatId) || {}).name) || '—';
@@ -34,16 +34,52 @@
   };
   const exportBtn = (label, name, build) => button(label, async () => { UI.download(await build(), name); }, '', { id: 'hrExport' });
 
+
+  /* ---------- Danh sách toàn công ty ---------- */
+  function listSection(data, today, edit) {
+    const q = st.q.trim().toLocaleLowerCase('vi');
+    const all = data.crew.filter((p) => (!st.area || (C.areaOf(p) || {}).id === st.area || (st.area === '-' && !C.areaOf(p))) && (!st.status || (p.employmentStatus || 'working') === st.status));
+    const list = all.filter((p) => !q || [p.name, p.employeeCode, p.phone, p.doc, p.department].some((x) => String(x || '').toLocaleLowerCase('vi').includes(q))).sort((a, b) => String(a.employeeCode || '~').localeCompare(String(b.employeeCode || '~'), 'vi', { numeric: true }) || C.byName(a, b));
+    const pg = paged(list);
+    const byArea = C.AREAS.map((a) => [a.name, data.crew.filter((p) => (p.employmentStatus || 'working') === 'working' && (C.areaOf(p) || {}).id === a.id).length]);
+    const staffArea = (C.AREAS.find((a) => a.id === st.area && !a.boats) || C.AREAS.find((a) => !a.boats) || {}).id;
+    return h('div.stack', null,
+      h('div.stat-tiles', null, tile(data.crew.filter((p) => (p.employmentStatus || 'working') === 'working').length, 'Đang làm việc (toàn công ty)'), ...byArea.map(([n, v]) => tile(v, n))),
+      h('p.muted', null, 'Đây là danh sách toàn công ty (trên tàu, văn phòng, tổ dịch vụ). Tab "Hồ sơ thuyền viên" chỉ gồm nhân sự trên tàu.'),
+      h('div.toolbar', null,
+        UI.select({ id: 'hrArea', 'aria-label': 'Khu vực', onchange: (e) => { st.area = e.target.value; st.page = 1; App.render(); } }, [['', 'Mọi khu vực'], ...C.AREAS.map((a) => [a.id, a.name])], st.area),
+        UI.select({ id: 'hrStatus', 'aria-label': 'Trạng thái', onchange: (e) => { st.status = e.target.value; st.page = 1; App.render(); } }, [['', 'Mọi trạng thái'], ...Object.entries(C.EMPLOYMENT)], st.status),
+        h('span.grow.total-count', null, `${list.length} người`),
+        button('Xuất danh sách (Excel)', async () => UI.download(await Excel.directory(list), 'BienNgoc_DanhSachNhanSu.xlsx'), '', { id: 'hrListExport' }),
+        edit ? button('Nhập từ Excel', () => Views.crew.importDialog(), '', { id: 'hrImport' }) : null,
+        edit ? button('+ Thêm nhân viên', () => Views.crew.add(staffArea), 'primary', { id: 'addStaff' }) : null),
+      pg.items.length ? h('div.scroll-x', null, h('table.list', { id: 'staffTable' }, h('thead', null, h('tr', null, ['Mã', 'Họ tên', 'Khu vực / tàu', 'Chức vụ', 'Điện thoại', 'Bắt đầu làm', 'Thâm niên', 'Hợp đồng', 'Trạng thái'].map((x) => h('th', null, x)))),
+        h('tbody', null, pg.items.map((p) => {
+          const s = C.seniority(p, today);
+          const is = (p.employmentStatus || 'working') === 'working' ? C.contractIssues(p, today) : [];
+          const worst = is.find((x) => x.level === 'bad') || is[0];
+          return h('tr', { tabindex: 0, 'data-person': p.id, onclick: () => open(p.id), onkeydown: (e) => e.key === 'Enter' && open(p.id) },
+            h('td', null, p.employeeCode || '—'), h('td', null, h('strong', null, p.name)), h('td', null, ((C.areaOf(p) || {}).boats === false ? (C.areaOf(p) || {}).name : boatName(data, p)) || '—'),
+            h('td', null, p.department || p.primaryRole || '—'), h('td', null, p.phone || '—'), h('td', null, s ? C.viDate(s.start) : '—'), h('td', null, s && !s.future ? C.seniorityText(s) : '—'),
+            h('td', null, worst ? badge(worst.label, worst.level) : (p.employmentStatus || 'working') === 'working' ? badge('Bình thường', 'ok') : ''), h('td', null, C.EMPLOYMENT[p.employmentStatus || 'working']));
+        })))) : h('p.muted', null, 'Không có ai phù hợp.'),
+      pg.bar);
+  }
+
   /* ---------- Hợp đồng ---------- */
   function contractRows(data, today) {
     const rows = [];
-    for (const p of active(data)) for (const i of C.contractIssues(p, today)) rows.push({ p, i });
+    for (const p of active(data)) {
+      const is = C.contractIssues(p, today);
+      if (!is.length) rows.push({ p, i: { key: 'ok', label: 'Bình thường', level: 'ok', n: null, date: C.toISO(p.contractEnd) } });
+      for (const i of is) rows.push({ p, i });
+    }
     return rows;
   }
   function contractSection(data, today, edit) {
     const all = contractRows(data, today);
-    const groups = [['all', 'Tất cả', (r) => true], ['expired', 'Đã hết hạn', (r) => r.i.key === 'expired', 'bad'], ['d30', 'Còn ≤ 30 ngày', (r) => r.i.key === 'd30', 'bad'], ['d60', '31–60 ngày', (r) => r.i.key === 'd60', 'warn'],
-      ['probation', 'Hết thử việc', (r) => r.i.key === 'probation', 'warn'], ['over36', 'Trên 36 tháng', (r) => r.i.key === 'over36', 'warn'], ['info', 'Thiếu thông tin', (r) => r.i.key === 'none' || r.i.key === 'noEnd', 'warn']];
+    const groups = [['all', 'Tất cả', () => true], ['expired', 'Đã hết hạn', (r) => r.i.key === 'expired', 'bad'], ['d30', 'Còn ≤ 30 ngày', (r) => r.i.key === 'd30', 'bad'], ['d60', '31–60 ngày', (r) => r.i.key === 'd60', 'warn'],
+      ['probation', 'Hết thử việc', (r) => r.i.key === 'probation', 'warn'], ['over36', 'Trên 36 tháng', (r) => r.i.key === 'over36', 'warn'], ['info', 'Thiếu thông tin', (r) => r.i.key === 'none' || r.i.key === 'noEnd', 'warn'], ['ok', 'Bình thường', (r) => r.i.key === 'ok']];
     const cnt = (f) => all.filter(f).length;
     const g = groups.find((x) => x[0] === st.filter) || groups[0];
     const shown = all.filter((r) => g[2](r) && matches(r.p)).sort((a, b) => (a.i.n == null ? 9999 : a.i.n) - (b.i.n == null ? 9999 : b.i.n));
@@ -136,10 +172,10 @@
     const data = S.view;
     const today = C.todayISO();
     const edit = App.canEdit();
-    const body = { contract: contractSection, seniority: senioritySection, leaving: leavingSection, verify: verifySection }[st.sec];
+    const body = { list: listSection, contract: contractSection, seniority: senioritySection, leaving: leavingSection, verify: verifySection }[st.sec];
     root.append(h('div.card', null,
       h('div.toolbar', null, h('h2', null, 'Nhân sự'),
-        h('div.stat-chips', { id: 'hrTabs' }, SECTIONS.map(([id, label]) => h('button', { type: 'button', class: 'chip' + (st.sec === id ? ' on' : ''), 'data-sec': id, onclick: () => { st.sec = id; st.filter = 'all'; st.page = 1; App.render(); } }, label))),
+        h('div.stat-chips', { id: 'hrTabs' }, SECTIONS.map(([id, label]) => h('button', { type: 'button', class: 'chip' + (st.sec === id ? ' on' : ''), 'data-sec': id, onclick: () => { st.sec = id; st.filter = 'all'; st.page = 1; st.q = ''; App.render(); } }, label))),
         h('input', { type: 'search', id: 'hrQ', placeholder: 'Tìm tên, mã…', value: st.q, 'aria-label': 'Tìm', oninput: (e) => { st.q = e.target.value; st.page = 1; App.render(); } })),
       body(data, today, edit)));
   };

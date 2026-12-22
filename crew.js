@@ -184,6 +184,7 @@
     const boatName = (id) => data.boats.find((b) => b.id === id)?.name || 'Chưa phân tàu';
     const q = filter.q.trim().toLocaleLowerCase('vi');
     const list = C.sortPeople(data.crew.filter((p) =>
+      C.isBoatCrew(p) &&
       (!filter.boat || (filter.boat === '-' ? !p.boatId : p.boatId === filter.boat)) &&
       (!filter.area || (C.areaOf(p) || {}).id === filter.area || (filter.area === '-' && !C.areaOf(p))) &&
       (!filter.status || (p.employmentStatus || 'working') === filter.status) &&
@@ -193,7 +194,6 @@
 
     root.append(statsPanel(data, today, boatName));
     root.append(h('div.toolbar', null,
-      select({ 'data-k': 'crew.area', id: 'areaFilter', 'aria-label': 'Khu vực', onchange: (e) => { filter.area = e.target.value; App.render(); } }, [['', 'Mọi khu vực'], ...C.AREAS.map((a) => [a.id, a.name]), ['-', 'Chưa chọn khu vực']], filter.area),
       select({ 'data-k': 'crew.boat', 'aria-label': 'Tàu', onchange: (e) => { filter.boat = e.target.value; App.render(); } }, [['', 'Tất cả tàu'], ...data.boats.map((b) => [b.id, b.name]), ['-', 'Chưa phân tàu']], filter.boat),
       select({ 'data-k': 'crew.status', 'aria-label': 'Trạng thái', onchange: (e) => { filter.status = e.target.value; App.render(); } }, [['', 'Mọi trạng thái'], ...Object.entries(C.EMPLOYMENT)], filter.status),
       h('input', { type: 'search', 'data-k': 'crew.q', id: 'crewSearch', placeholder: 'Tên, mã NV, CCCD, điện thoại…', value: filter.q, onchange: (e) => { filter.q = e.target.value; App.render(); } }),
@@ -201,7 +201,6 @@
       filter.missing ? button(`Đang lọc: thiếu ${(MISSING.find((m) => m[0] === filter.missing) || [])[1]} ✕`, () => { filter.missing = ''; App.render(); }, 'chip-on', { id: 'clearMissing' }) : null,
       h('span.grow.total-count', null, `${list.length} người`),
       button('Xuất danh mục Excel', async () => download(await Excel.directory(list), 'BienNgoc_DanhMucThuyenVien.xlsx')),
-      edit ? button('Nhập từ Excel', () => importDialog(), '', { id: 'hrImport' }) : null,
       edit ? button('+ Thêm thuyền viên', () => editor(null), 'primary', { id: 'addCrew' }) : null));
 
     root.append(h('div.scroll-x.cards-wrap', null, h('table.list.cards', null,
@@ -227,7 +226,7 @@
   }
 
   function statsPanel(data, today, boatName) {
-    const all = data.crew;
+    const all = data.crew.filter(C.isBoatCrew);
     const working = all.filter((p) => (p.employmentStatus || 'working') === 'working');
     const count = (st) => all.filter((p) => (p.employmentStatus || 'working') === st).length;
     const full = working.filter((p) => !missingOf(p).length).length;
@@ -268,6 +267,8 @@
 
   Views.crew.alerts = alerts;
   Views.crew.open = (id) => editor(id);
+  Views.crew.add = (areaId) => editor(null, areaId);
+  Views.crew.importDialog = () => importDialog();
   Views.crew.showAlerts = () => Object.assign(filter, { boat: '', q: '', status: 'working', alert: true, missing: '' });
 
   /* Mã nhân viên kế tiếp theo khu vực của hồ sơ (chỉ để gợi ý/ghi nhận; máy chủ cấp mã chính thức nếu trùng). */
@@ -277,11 +278,11 @@
     return area && area.prefix ? C.nextEmployeeCode(S.view.crew, area.prefix, codeSeq()) : '';
   }
 
-  function editor(id) {
+  function editor(id, areaId) {
     const data = S.view;
     const edit = App.canEdit();
     const existing = id ? data.crew.find((p) => p.id === id) : null;
-    const p = existing ? C.clone(existing) : { id: Store.newId('crew'), name: '', boatId: filter.boat && filter.boat !== '-' ? filter.boat : '', primaryRole: '', concurrentRoles: [], certificates: [], employmentStatus: 'working', nationality: 'Việt Nam', issuingCountry: 'Việt Nam', area: filter.area && filter.area !== '-' ? filter.area : (filter.boat && filter.boat !== '-' ? (C.AREAS.find((a) => a.boats) || {}).id || '' : '') };
+    const p = existing ? C.clone(existing) : { id: Store.newId('crew'), name: '', area: areaId || '', boatId: areaId && !(C.AREAS.find((a) => a.id === areaId) || {}).boats ? '' : (filter.boat && filter.boat !== '-' ? filter.boat : ''), primaryRole: '', concurrentRoles: [], certificates: [], employmentStatus: 'working', nationality: 'Việt Nam', issuingCountry: 'Việt Nam', area: filter.area && filter.area !== '-' ? filter.area : (filter.boat && filter.boat !== '-' ? (C.AREAS.find((a) => a.boats) || {}).id || '' : '') };
     delete p.images;
     p.primaryRole = C.primaryRole(p);
     p.concurrentRoles = C.qualifications(p).filter((r) => r !== p.primaryRole);
