@@ -75,6 +75,7 @@
       staff ? null : select({ 'data-k': 'att.boat', 'aria-label': 'Tàu', onchange: (e) => { filter.boat = e.target.value; selected.clear(); App.render(); } }, [['', 'Tất cả tàu'], ...data.boats.map((b) => [b.id, b.name])], filter.boat),
       select({ 'data-k': 'att.one', id: 'attPerson', 'aria-label': 'Xem theo cá nhân', onchange: (e) => view(e.target.value) }, [['', 'Tất cả thuyền viên'], ...scope.map((p) => [p.id, `${p.name} · ${boatName(p.boatId) || 'Chưa phân tàu'}`])], filter.one),
       filter.one ? button('← Xem tất cả', () => view(''), '', { id: 'attAll' }) : h('input', { type: 'search', 'data-k': 'att.q', placeholder: 'Tìm tên…', value: filter.q, onchange: (e) => { filter.q = e.target.value; App.render(); } }),
+      S.user.role === 'admin' && filter.mode === 'cells' ? button('Nhập từ bảng giấy', () => PaperEntry.open({ month: filter.month, boat: filter.boat }), '', { id: 'attPaper' }) : null,
       staff ? null : button('Xuất Excel', async () => {
         if (filter.mode === 'roles') return exportRoles();
         try {
@@ -460,5 +461,6 @@
       Store.change({ type: 'adjust.set', date, personId: p.id, code: code.value, reason: reason.value });
     }, 'primary')]);
   }
+  Views.attendance.kind = kind;
   Views.attendance.prefs = { state: filter, keys: ['boat', 'mode', 'diffOnly'] };
 })();

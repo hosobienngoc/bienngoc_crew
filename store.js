@@ -326,14 +326,20 @@
       if (state.outbox.some((o) => o.type === 'crew.save' && o.record.id === op.personId)) continue;
       try {
         const res = await call('image.upload', {
-          opId: op.opId, personId: op.personId, certId: op.certId, side: op.side, mimeType: op.mimeType, base64: op.base64, readOCR: op.readOCR,
+          opId: op.opId, personId: op.personId, certId: op.certId, side: op.side, mimeType: op.mimeType, base64: op.base64, readOCR: false,
         });
         state.outbox.splice(state.outbox.indexOf(op), 1);
         // Máy chủ giữ một ảnh cho mỗi mặt của bằng: bỏ ảnh cũ cùng mặt khỏi bản đang hiển thị.
         if (op.side !== 'BO_SUNG') state.base.images = state.base.images.filter((x) => !(x.personId === op.personId && x.certId === op.certId && x.side === op.side));
         state.base.images.push(Object.assign({ personId: op.personId }, res.image));
         rebuild();
-        api.onImage(op, res);
+        // Tải ảnh xong là báo ngay; việc đọc chữ (chậm nhất) chạy riêng để không giữ người dùng chờ.
+        api.onImage(Object.assign({}, op, { readOCR: false }), { image: res.image, ocr: null, warnings: [], reading: !!op.readOCR });
+        if (op.readOCR) {
+          call('image.reread', { personId: op.personId, fileId: res.image.fileId })
+            .then((r) => api.onImage(op, { image: res.image, ocr: r.ocr, warnings: r.warnings || [] }))
+            .catch(() => api.onImage(op, { image: res.image, ocr: null, warnings: ['Ảnh đã lưu nhưng chưa đọc được chữ (OCR).'] }));
+        }
       } catch (e) {
         if (e.code !== 'REJECT') throw e;
         op.status = 'rejected';

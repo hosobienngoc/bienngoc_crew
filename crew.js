@@ -627,24 +627,58 @@
       return loose.length ? h('div.images', null, h('small', null, 'Ảnh khác:'), loose.map(imageLink)) : null;
     }
 
-    const thumbCache = new Map();
+    /* Ảnh thu nhỏ được nhớ trên máy (localStorage) để lần sau hiện ngay, không phải tải lại ảnh đầy đủ. */
+    const fullCache = new Map();
+    const TH_PREFIX = 'bn.th.';
+    const thumbGet = (id) => { try { return localStorage.getItem(TH_PREFIX + id) || ''; } catch (e) { return ''; } };
+    const thumbDrop = (id) => { try { localStorage.removeItem(TH_PREFIX + id); } catch (e) { /* bỏ qua */ } };
+    function thumbPut(id, url) {
+      try {
+        const keys = Object.keys(localStorage).filter((k) => k.startsWith(TH_PREFIX));
+        if (keys.length > 400) keys.slice(0, 100).forEach((k) => localStorage.removeItem(k));
+        localStorage.setItem(TH_PREFIX + id, url);
+      } catch (e) { /* đầy bộ nhớ: bỏ qua */ }
+    }
+    function smallUrl(res) {
+      return new Promise((resolve) => {
+        const im = new Image();
+        im.onload = () => {
+          const k = Math.min(1, 144 / Math.max(im.naturalWidth, im.naturalHeight));
+          const cv = document.createElement('canvas');
+          cv.width = Math.max(1, Math.round(im.naturalWidth * k));
+          cv.height = Math.max(1, Math.round(im.naturalHeight * k));
+          cv.getContext('2d').drawImage(im, 0, 0, cv.width, cv.height);
+          resolve(cv.toDataURL('image/jpeg', 0.7));
+        };
+        im.onerror = () => resolve('');
+        im.src = `data:${res.mimeType};base64,${res.base64}`;
+      });
+    }
+    async function fetchFull(x) {
+      if (fullCache.has(x.fileId)) return fullCache.get(x.fileId);
+      const res = await Store.call('image.get', { personId: p.id, fileId: x.fileId });
+      fullCache.set(x.fileId, res);
+      return res;
+    }
+    const thumbBusy = new Set();
     function loadThumb(x, el) {
-      const set = (url) => { const im = h('img', { src: url, alt: '' }); el.replaceChildren(im); };
-      if (thumbCache.has(x.fileId)) { if (thumbCache.get(x.fileId)) set(thumbCache.get(x.fileId)); return; }
-      thumbCache.set(x.fileId, '');
-      if (!navigator.onLine) { thumbCache.delete(x.fileId); return; }
-      Store.call('image.get', { personId: p.id, fileId: x.fileId }).then((res) => {
-        const url = `data:${res.mimeType};base64,${res.base64}`;
-        thumbCache.set(x.fileId, url);
+      const set = (url) => { if (url) el.replaceChildren(h('img', { src: url, alt: '' })); };
+      const saved = thumbGet(x.fileId);
+      if (saved) { set(saved); return; }
+      if (thumbBusy.has(x.fileId) || !navigator.onLine) return;
+      thumbBusy.add(x.fileId);
+      fetchFull(x).then(smallUrl).then((url) => {
+        if (url) thumbPut(x.fileId, url);
         if (el.isConnected) set(url);
-      }).catch(() => thumbCache.delete(x.fileId));
+      }).catch(() => {}).then(() => thumbBusy.delete(x.fileId));
     }
 
     async function deleteImage(x, label) {
       if (!(await confirmBox('Xoá ảnh', `Xoá ${label.toLowerCase()}? Ảnh chuyển vào thùng rác Drive (khôi phục được trong 30 ngày). Thông tin đã điền trong hồ sơ không đổi.`, 'Xoá ảnh'))) return;
       try {
         await Store.call('image.delete', { personId: p.id, fileId: x.fileId });
-        thumbCache.delete(x.fileId);
+        thumbDrop(x.fileId);
+        fullCache.delete(x.fileId);
         await Store.sync();
         draw();
       } catch (e) {
@@ -654,7 +688,7 @@
 
     async function openImage(x, label) {
       try {
-        const res = await Store.call('image.get', { personId: p.id, fileId: x.fileId });
+        const res = await fetchFull(x);
         const cert = p.certificates.find((cc) => cc.id === x.certId);
         if (cert) {
           // Ảnh gắn với một bằng: mở màn hình đối chiếu (ảnh cạnh thông tin, sửa được, khoanh vùng đọc lại).

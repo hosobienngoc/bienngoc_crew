@@ -531,3 +531,30 @@ table.cmp td.bad{color:var(--bad,#b3261e);font-weight:700}
 .old-images summary{cursor:pointer;color:var(--muted,#777);font-size:13px}
 .old-item{display:inline-flex;gap:2px;align-items:center}
 @media (max-width:560px){.images.slots{grid-template-columns:1fr}}
+
+/* Nhập công từ bảng giấy */
+.modal.wide:has(.paper-entry){max-width:1400px}
+.pe-top{position:sticky;top:-12px;z-index:6;background:#fff;padding-bottom:6px;border-bottom:1px solid var(--line)}
+.pe-top .toolbar label{display:inline-flex;align-items:center;gap:6px}
+.pe-stage{overflow:auto;border:1px solid var(--line);border-radius:10px;background:#f3eced;position:relative;cursor:grab}
+.pe-stage img{display:block;max-width:none;height:auto;-webkit-user-select:none;user-select:none}
+.pe-empty{padding:18px;text-align:center;margin:0}
+.pe-tools{margin:8px 0}
+.pe-brushes{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.pe-brush{border:2px solid transparent;border-radius:8px;background:#fff;padding:2px 4px;min-height:34px;cursor:pointer}
+.pe-brush.on{border-color:var(--brand,#8a1c2e);background:#fbeef0}
+.pe-brush.auto{font-size:13px}
+.pe-summary{margin:6px 0 0;font-weight:600}
+.pe-table{border-collapse:collapse;font-size:13px}
+.pe-table th,.pe-table td{border:1px solid var(--line);padding:0;text-align:center}
+.pe-table th.pe-name{position:sticky;left:0;background:#fff;z-index:2;min-width:150px;max-width:190px;padding:2px 6px;text-align:left}
+.pe-table th.pe-name small{display:block;font-weight:400;color:var(--muted)}
+.pe-day{min-width:30px;cursor:pointer}.pe-day small{display:block;font-weight:400;color:var(--muted);font-size:10px}.pe-day.we{background:#faf0f1}
+.pe-cell{min-width:30px;height:30px;user-select:none;-webkit-user-select:none;cursor:pointer}
+.pe-cell.gone{background:repeating-linear-gradient(45deg,#f1eeee,#f1eeee 4px,#fff 4px,#fff 8px);cursor:not-allowed}
+.pe-cell.chg{outline:2px solid #e0a100;outline-offset:-2px}
+.pe-cell:focus{outline:2px solid var(--brand,#8a1c2e);outline-offset:-2px}
+.pe-work,.pe-leave{min-width:40px;font-weight:600}
+.pe-paper{width:64px;min-height:28px}
+.pe-check{min-width:84px;font-size:12px}.pe-check.ok{color:var(--ok)}.pe-check.bad{color:var(--bad);font-weight:600}
+.pe-help{margin-top:10px;font-size:13px}

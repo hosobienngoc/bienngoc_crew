@@ -187,7 +187,7 @@
 
   function accountMenu() {
     modal(S.user.name || S.user.username, h('div.stack', null,
-      h('p.muted', null, `Tài khoản ${S.user.username} · ${C.ROLE_NAMES[S.user.role]} · phiên bản 1.29.1`)),
+      h('p.muted', null, `Tài khoản ${S.user.username} · ${C.ROLE_NAMES[S.user.role]} · phiên bản 1.30.0`)),
     (close) => [
       button('Đổi mật khẩu', () => { close(); changeDialog(); }),
       button('Đăng xuất', async () => {
@@ -300,7 +300,8 @@
   });
   Store.onNote = (note, tone) => toast(note, tone || 'warn');
   Store.onImage = (op, res) => {
-    if (op.readOCR && res.ocr) toast('Đã tải ảnh và đọc được thông tin. Mở hồ sơ để đối chiếu.', 'ok');
+    if (res.reading) toast('Đã tải ảnh lên. Đang đọc chữ…', 'ok');
+    else if (op.readOCR && res.ocr) toast('Đã tải ảnh và đọc được thông tin. Mở hồ sơ để đối chiếu.', 'ok');
     else toast(res.warnings[0] || 'Đã tải ảnh lên.', res.warnings[0] ? 'warn' : 'ok');
     if (self.Views.onImage) self.Views.onImage(op, res);
   };
