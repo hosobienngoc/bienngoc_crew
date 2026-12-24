@@ -329,6 +329,8 @@
           opId: op.opId, personId: op.personId, certId: op.certId, side: op.side, mimeType: op.mimeType, base64: op.base64, readOCR: op.readOCR,
         });
         state.outbox.splice(state.outbox.indexOf(op), 1);
+        // Máy chủ giữ một ảnh cho mỗi mặt của bằng: bỏ ảnh cũ cùng mặt khỏi bản đang hiển thị.
+        if (op.side !== 'BO_SUNG') state.base.images = state.base.images.filter((x) => !(x.personId === op.personId && x.certId === op.certId && x.side === op.side));
         state.base.images.push(Object.assign({ personId: op.personId }, res.image));
         rebuild();
         api.onImage(op, res);

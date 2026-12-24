@@ -541,9 +541,60 @@
     }
 
     function certBlock(c, i) {
-      const queued = S.outbox.filter((o) => o.type === 'image.upload' && o.personId === p.id && o.certId === c.id && o.status !== 'rejected').length;
       const imgs = S.view.images.filter((x) => x.personId === p.id && x.certId === c.id);
       const left = C.daysUntil(c.expiry);
+      const SIDES = [['MAT_TRUOC', 'Mặt trước'], ['MAT_SAU', 'Mặt sau']];
+      const newest = (list) => list.slice().sort((x, y) => String(y.uploadedAt).localeCompare(String(x.uploadedAt)));
+      const current = {};
+      for (const [k] of SIDES) current[k] = newest(imgs.filter((x) => x.side === k))[0] || null;
+      const ocr = h('input', { type: 'checkbox', checked: true });
+
+      function slot(sideKey, label) {
+        const cur = current[sideKey];
+        const q = S.outbox.filter((o) => o.type === 'image.upload' && o.personId === p.id && o.certId === c.id && o.side === sideKey && o.status !== 'rejected').length;
+        const file = h('input', { type: 'file', accept: UI.IMAGE_ACCEPT, hidden: true, 'data-upload': c.id, 'data-side': sideKey, onchange: async (e) => {
+          const f = e.target.files[0];
+          e.target.value = '';
+          if (!f) return;
+          try {
+            const img = await UI.readImage(f, MAX_SIDE);
+            if (cur && !(await confirmBox(`Thay ${label.toLowerCase()}`, `Thay ảnh ${label.toLowerCase()} hiện tại bằng ảnh mới? Ảnh cũ chuyển vào thùng rác Drive (khôi phục được trong 30 ngày).`, 'Thay ảnh'))) return;
+            if (!(await save(false, { partial: true }))) return;
+            ocrTarget = c.id;
+            await Store.change({ type: 'image.upload', personId: p.id, certId: c.id, side: sideKey, mimeType: img.mimeType, base64: img.base64, readOCR: ocr.checked });
+            toast(navigator.onLine ? 'Đang tải ảnh lên…' : 'Ảnh đã lưu trên máy, sẽ tải lên khi có mạng.', 'ok');
+            draw();
+          } catch (err) {
+            toast(err.message, 'bad');
+          }
+        } });
+        const thumb = h('div.thumb', { 'data-thumb': sideKey }, cur ? '🖼' : '—');
+        if (cur) {
+          thumb.classList.add('has');
+          thumb.addEventListener('click', () => openImage(cur, label));
+          loadThumb(cur, thumb);
+        }
+        return h('div.slot' + (cur ? '.filled' : ''), { 'data-side': sideKey },
+          thumb,
+          h('div.slot-main', null,
+            h('strong', null, label),
+            h('small', { class: 'muted' }, q ? 'Đang chờ gửi lên…' : cur ? `Đã có ảnh · ${new Date(cur.uploadedAt).toLocaleDateString('vi-VN')}` : edit ? 'Chưa có ảnh' : 'Chưa có ảnh'),
+            h('div.slot-actions', null,
+              cur ? button('Xem · đối chiếu', () => openImage(cur, label), 'ghost view') : null,
+              edit ? button(cur ? 'Chụp lại' : '📷 Chụp / chọn ảnh', () => file.click(), cur ? 'ghost' : '') : null,
+              edit && cur ? button('Xoá ảnh', () => deleteImage(cur, label), 'ghost danger') : null,
+              file)));
+      }
+
+      /* Ảnh còn sót từ trước (trùng mặt, ảnh bổ sung...): chỉ để xem và xoá, không dùng làm ảnh chính. */
+      function oldImages() {
+        const keep = new Set(Object.values(current).filter(Boolean).map((x) => x.fileId));
+        const rest = newest(imgs.filter((x) => !keep.has(x.fileId)));
+        if (!rest.length) return null;
+        return h('details.old-images', null, h('summary', null, `Ảnh cũ (${rest.length})`),
+          h('div.images', null, rest.map((x) => h('span.old-item', null, imageLink(x), edit ? button('Xoá', () => deleteImage(x, 'ảnh này'), 'ghost danger') : null))));
+      }
+
       const block = h('div.cert', { 'data-cert': c.id },
         h('div.grid3', null,
           field('Loại bằng *', bind(c, 'type', { 'data-f': 'type' })), field('Số bằng *', bind(c, 'number', { 'data-f': 'number' })),
@@ -557,26 +608,9 @@
             dirty = true;
           },
         }), r))),
-        h('div.images', null, imgs.map(imageLink), queued ? badge(`${queued} ảnh chờ gửi`, 'warn') : null));
+        h('div.images.slots', null, SIDES.map(([k, label]) => slot(k, label)), oldImages()));
       if (edit) {
-        const side = select({ 'aria-label': 'Mặt ảnh' }, [['MAT_TRUOC', 'Mặt trước'], ['MAT_SAU', 'Mặt sau'], ['BO_SUNG', 'Bổ sung']], 'MAT_TRUOC');
-        const ocr = h('input', { type: 'checkbox', checked: true });
-        const file = h('input', { type: 'file', accept: UI.IMAGE_ACCEPT, hidden: true, 'data-upload': c.id, onchange: async (e) => {
-          const f = e.target.files[0];
-          e.target.value = '';
-          if (!f) return;
-          try {
-            const img = await UI.readImage(f, MAX_SIDE);
-            if (!(await save(false, { partial: true }))) return;
-            ocrTarget = c.id;
-            await Store.change({ type: 'image.upload', personId: p.id, certId: c.id, side: side.value, mimeType: img.mimeType, base64: img.base64, readOCR: ocr.checked });
-            toast(navigator.onLine ? 'Đang tải ảnh lên…' : 'Ảnh đã lưu trên máy, sẽ tải lên khi có mạng.', 'ok');
-            draw();
-          } catch (err) {
-            toast(err.message, 'bad');
-          }
-        } });
-        block.append(h('div.toolbar', null, side, h('label.check', null, ocr, 'Đọc chữ (OCR)'), button('📷 Chụp / chọn ảnh', () => file.click()), file,
+        block.append(h('div.toolbar', null, h('label.check', null, ocr, 'Đọc chữ (OCR) khi tải ảnh lên'),
           button('Xoá bằng', async () => {
             if (!(await confirmBox('Xoá bằng cấp', 'Xoá bằng này khỏi hồ sơ? Ảnh trên Drive vẫn được giữ.', 'Xoá'))) return;
             p.certificates.splice(i, 1);
@@ -593,22 +627,49 @@
       return loose.length ? h('div.images', null, h('small', null, 'Ảnh khác:'), loose.map(imageLink)) : null;
     }
 
+    const thumbCache = new Map();
+    function loadThumb(x, el) {
+      const set = (url) => { const im = h('img', { src: url, alt: '' }); el.replaceChildren(im); };
+      if (thumbCache.has(x.fileId)) { if (thumbCache.get(x.fileId)) set(thumbCache.get(x.fileId)); return; }
+      thumbCache.set(x.fileId, '');
+      if (!navigator.onLine) { thumbCache.delete(x.fileId); return; }
+      Store.call('image.get', { personId: p.id, fileId: x.fileId }).then((res) => {
+        const url = `data:${res.mimeType};base64,${res.base64}`;
+        thumbCache.set(x.fileId, url);
+        if (el.isConnected) set(url);
+      }).catch(() => thumbCache.delete(x.fileId));
+    }
+
+    async function deleteImage(x, label) {
+      if (!(await confirmBox('Xoá ảnh', `Xoá ${label.toLowerCase()}? Ảnh chuyển vào thùng rác Drive (khôi phục được trong 30 ngày). Thông tin đã điền trong hồ sơ không đổi.`, 'Xoá ảnh'))) return;
+      try {
+        await Store.call('image.delete', { personId: p.id, fileId: x.fileId });
+        thumbCache.delete(x.fileId);
+        await Store.sync();
+        draw();
+      } catch (e) {
+        toast(oldServer(e), 'bad');
+      }
+    }
+
+    async function openImage(x, label) {
+      try {
+        const res = await Store.call('image.get', { personId: p.id, fileId: x.fileId });
+        const cert = p.certificates.find((cc) => cc.id === x.certId);
+        if (cert) {
+          // Ảnh gắn với một bằng: mở màn hình đối chiếu (ảnh cạnh thông tin, sửa được, khoanh vùng đọc lại).
+          Review.open({ person: p, cert, image: x, label, res, edit, onChange: () => { dirty = true; }, onClose: () => draw() });
+          return;
+        }
+        modal(p.name + ' · ' + label, h('img.full', { src: `data:${res.mimeType};base64,${res.base64}`, alt: label }), null, { wide: true });
+      } catch (e) {
+        toast(e.message, 'bad');
+      }
+    }
+
     function imageLink(x) {
       const label = x.side === 'MAT_TRUOC' ? 'Mặt trước' : x.side === 'MAT_SAU' ? 'Mặt sau' : 'Ảnh';
-      return button(`🖼 ${label}`, async () => {
-        try {
-          const res = await Store.call('image.get', { personId: p.id, fileId: x.fileId });
-          const cert = p.certificates.find((cc) => cc.id === x.certId);
-          if (cert) {
-            // Ảnh gắn với một bằng: mở màn hình đối chiếu (ảnh cạnh thông tin, sửa được, khoanh vùng đọc lại).
-            Review.open({ person: p, cert, image: x, label, res, edit, onChange: () => { dirty = true; }, onClose: () => draw() });
-            return;
-          }
-          modal(p.name + ' · ' + label, h('img.full', { src: `data:${res.mimeType};base64,${res.base64}`, alt: label }), null, { wide: true });
-        } catch (e) {
-          toast(e.message, 'bad');
-        }
-      }, 'ghost', { title: x.fileName });
+      return button(`🖼 ${label}`, () => openImage(x, label), 'ghost', { title: x.fileName });
     }
 
     let close;
