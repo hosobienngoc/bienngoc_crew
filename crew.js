@@ -598,6 +598,12 @@
       return button(`🖼 ${label}`, async () => {
         try {
           const res = await Store.call('image.get', { personId: p.id, fileId: x.fileId });
+          const cert = p.certificates.find((cc) => cc.id === x.certId);
+          if (cert) {
+            // Ảnh gắn với một bằng: mở màn hình đối chiếu (ảnh cạnh thông tin, sửa được, khoanh vùng đọc lại).
+            Review.open({ person: p, cert, image: x, label, res, edit, onChange: () => { dirty = true; }, onClose: () => draw() });
+            return;
+          }
           modal(p.name + ' · ' + label, h('img.full', { src: `data:${res.mimeType};base64,${res.base64}`, alt: label }), null, { wide: true });
         } catch (e) {
           toast(e.message, 'bad');
