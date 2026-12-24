@@ -567,7 +567,7 @@
           if (!f) return;
           try {
             const img = await UI.readImage(f, MAX_SIDE);
-            if (!(await save(false))) return;
+            if (!(await save(false, { partial: true }))) return;
             ocrTarget = c.id;
             await Store.change({ type: 'image.upload', personId: p.id, certId: c.id, side: side.value, mimeType: img.mimeType, base64: img.base64, readOCR: ocr.checked });
             toast(navigator.onLine ? 'Đang tải ảnh lên…' : 'Ảnh đã lưu trên máy, sẽ tải lên khi có mạng.', 'ok');
@@ -606,7 +606,7 @@
     }
 
     let close;
-    async function save(andClose) {
+    async function save(andClose, opts) {
       if (!edit) return false;
       if (!p.name.trim() || !p.primaryRole) {
         toast('Cần nhập họ tên và chức vụ.', 'bad');
@@ -627,8 +627,12 @@
           return false;
         }
       }
-      if (p.certificates.some((c) => !c.type || !c.number)) {
-        toast('Mỗi bằng cần có loại bằng và số bằng.', 'bad');
+      // Khi tải ảnh lên trước (để máy đọc chữ điền loại bằng, số bằng) thì chưa bắt buộc hai ô này.
+      const incomplete = p.certificates.findIndex((c) => !c.type || !c.number);
+      if (incomplete >= 0 && !(opts && opts.partial)) {
+        toast(`Bằng cấp thứ ${incomplete + 1} cần có loại bằng và số bằng (hoặc bấm "Xoá bằng" nếu không cần).`, 'bad');
+        openCerts = true;
+        draw();
         return false;
       }
       if (p.contractStart && p.contractEnd && p.contractEnd < p.contractStart) {
