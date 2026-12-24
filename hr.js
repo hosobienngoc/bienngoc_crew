@@ -51,6 +51,7 @@
         UI.select({ id: 'hrStatus', 'aria-label': 'Trạng thái', onchange: (e) => { st.status = e.target.value; st.page = 1; App.render(); } }, [['', 'Mọi trạng thái'], ...Object.entries(C.EMPLOYMENT)], st.status),
         h('span.grow.total-count', null, `${list.length} người`),
         button('Xuất Excel (chọn cột)', () => ExportCols.dialog(list, data, 'BienNgoc_NhanSu.xlsx'), '', { id: 'hrListExport' }),
+        button('Xuất theo mẫu tổng hợp', async () => UI.download(await Excel.overview(list, data), 'BienNgoc_TongHopNhanSu.xlsx'), '', { id: 'hrOverview', title: 'Bảng tổng hợp nhân sự theo mẫu NHAN_SU_2026' }),
         edit ? button('Nhập từ Excel', () => Views.crew.importDialog(), '', { id: 'hrImport' }) : null,
         edit ? button('+ Thêm nhân viên', () => Views.crew.add(staffArea), 'primary', { id: 'addStaff' }) : null),
       pg.items.length ? h('div.scroll-x', null, h('table.list', { id: 'staffTable' }, h('thead', null, h('tr', null, ['Mã', 'Họ tên', 'Khu vực / tàu', 'Chức vụ', 'Điện thoại', 'Bắt đầu làm', 'Thâm niên', 'Hợp đồng', 'Trạng thái'].map((x) => h('th', null, x)))),

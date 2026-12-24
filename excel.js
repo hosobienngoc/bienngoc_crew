@@ -469,5 +469,120 @@
   /* Bảng tính đơn giản: sheets = [{ name, rows, widths }]. */
   const simple = (sheets) => workbook(sheets);
 
-  self.Excel = { simple, daily, attendance, directory, plan, roles, compare, deadlines };
+
+  /* ---------- Bảng tổng hợp nhân sự theo mẫu "NHAN_SU_2026 (Bảng tính thâm niên)" ---------- */
+  const STY = { title: 1, sub: 2, head: 3, text: 4, date: 5, num: 6, wrap: 7, int: 8, bold: 9, note: 10 };
+  const serial = (iso) => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || ''); return m ? Date.UTC(+m[1], +m[2] - 1, +m[3]) / 86400000 + 25569 : null; };
+  const STYLES_XML = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' + `<styleSheet xmlns="${NS}">` +
+    '<numFmts count="1"><numFmt numFmtId="164" formatCode="dd/mm/yyyy"/></numFmts>' +
+    '<fonts count="5"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="15"/><name val="Calibri"/></font><font><i/><sz val="10"/><color rgb="FF595959"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font><font><i/><sz val="10"/><name val="Calibri"/></font></fonts>' +
+    '<fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFDDEBF7"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFFF2CC"/><bgColor indexed="64"/></patternFill></fill></fills>' +
+    '<borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border><left style="thin"><color rgb="FF999999"/></left><right style="thin"><color rgb="FF999999"/></right><top style="thin"><color rgb="FF999999"/></top><bottom style="thin"><color rgb="FF999999"/></bottom><diagonal/></border></borders>' +
+    '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>' +
+    '<cellXfs count="11">' +
+    '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>' +
+    '<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/>' +
+    '<xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1"/>' +
+    '<xf numFmtId="0" fontId="3" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>' +
+    '<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment vertical="center"/></xf>' +
+    '<xf numFmtId="164" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>' +
+    '<xf numFmtId="2" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>' +
+    '<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment vertical="center" wrapText="1"/></xf>' +
+    '<xf numFmtId="1" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>' +
+    '<xf numFmtId="0" fontId="3" fillId="0" borderId="0" xfId="0" applyFont="1"/>' +
+    '<xf numFmtId="0" fontId="4" fillId="3" borderId="0" xfId="0" applyFont="1" applyFill="1"/>' +
+    '</cellXfs></styleSheet>';
+
+  /* sheets: [{ name, widths, rows: [[cell]], merges: ['A1:C1'], freeze: 'D5', filter: 'A4:Z9', heights: {rowIndex: pt} }]; cell = giá trị | { v, s, f }. */
+  async function styledBook(sheets) {
+    const z = new JSZip();
+    const prefix = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
+    const relns = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+    const pkgns = 'http://schemas.openxmlformats.org/package/2006/relationships';
+    z.file('[Content_Types].xml', prefix + `<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>${sheets.map((_, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('')}</Types>`);
+    z.file('_rels/.rels', prefix + `<Relationships xmlns="${pkgns}"><Relationship Id="rId1" Type="${relns}/officeDocument" Target="xl/workbook.xml"/></Relationships>`);
+    const filters = sheets.map((s, i) => (s.filter ? `<definedName name="_xlnm._FilterDatabase" localSheetId="${i}" hidden="1">'${s.name.replace(/'/g, "''")}'!${s.filter.replace(/([A-Z]+)(\d+)/g, '$$$1$$$2')}</definedName>` : '')).join('');
+    z.file('xl/workbook.xml', prefix + `<workbook xmlns="${NS}" xmlns:r="${relns}"><sheets>${sheets.map((s, i) => `<sheet name="${esc(s.name)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('')}</sheets>${filters ? `<definedNames>${filters}</definedNames>` : ''}</workbook>`);
+    z.file('xl/_rels/workbook.xml.rels', prefix + `<Relationships xmlns="${pkgns}">${sheets.map((_, i) => `<Relationship Id="rId${i + 1}" Type="${relns}/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join('')}<Relationship Id="rId${sheets.length + 1}" Type="${relns}/styles" Target="styles.xml"/></Relationships>`);
+    z.file('xl/styles.xml', STYLES_XML);
+    sheets.forEach((s, i) => {
+      const cellXml = (cell, r, c) => {
+        if (cell === null || cell === undefined || cell === '') return '';
+        const o = typeof cell === 'object' ? cell : { v: cell };
+        const ref = col(c) + (r + 1);
+        const st = o.s ? ` s="${o.s}"` : '';
+        if (o.f) return `<c r="${ref}"${st}><f>${esc(o.f)}</f></c>`;
+        if (typeof o.v === 'number') return `<c r="${ref}"${st}><v>${o.v}</v></c>`;
+        return `<c r="${ref}"${st} t="inlineStr"><is><t xml:space="preserve">${esc(o.v)}</t></is></c>`;
+      };
+      const body = s.rows.map((row, r) => `<row r="${r + 1}"${(s.heights || {})[r] ? ` ht="${s.heights[r]}" customHeight="1"` : ''}>${row.map((cell, c) => cellXml(cell, r, c)).join('')}</row>`).join('');
+      // Ô trống nằm trong vùng gộp/viền vẫn cần kiểu để đường viền liền nét.
+      const freeze = s.freeze ? (() => { const m = /^([A-Z]+)(\d+)$/.exec(s.freeze); const x = [...m[1]].reduce((t, ch) => t * 26 + ch.charCodeAt(0) - 64, 0) - 1; const y = Number(m[2]) - 1; return `<sheetViews><sheetView workbookViewId="0"><pane xSplit="${x}" ySplit="${y}" topLeftCell="${s.freeze}" activePane="bottomRight" state="frozen"/></sheetView></sheetViews>`; })() : '';
+      z.file(`xl/worksheets/sheet${i + 1}.xml`, prefix + `<worksheet xmlns="${NS}">${freeze}<cols>${s.widths.map((w, k) => `<col min="${k + 1}" max="${k + 1}" width="${w}" customWidth="1"/>`).join('')}</cols><sheetData>${body}</sheetData>${s.filter ? `<autoFilter ref="${s.filter}"/>` : ''}${s.merges && s.merges.length ? `<mergeCells count="${s.merges.length}">${s.merges.map((m) => `<mergeCell ref="${m}"/>`).join('')}</mergeCells>` : ''}<pageMargins left="0.5" right="0.5" top="0.5" bottom="0.5" header="0.3" footer="0.3"/><pageSetup orientation="landscape" fitToHeight="0"/></worksheet>`);
+    });
+    return z.generateAsync({ type: 'blob', mimeType: XLSX, compression: 'DEFLATE' });
+  }
+
+  /* Gộp theo mẫu: thông tin chung, bằng cấp, thâm niên, người phụ thuộc, vợ/chồng, con 1–4, ghi chú. Chỉ gồm trường có trong hệ thống (không có lương và tình trạng đóng BHXH). */
+  function overview(people, data, today) {
+    today = today || C.todayISO();
+    const boatOf = (p) => (data.boats.find((b) => b.id === p.boatId) || {}).name || '';
+    const list = [...people].sort((a, b) => String(a.employeeCode || '~').localeCompare(String(b.employeeCode || '~'), 'vi', { numeric: true }) || C.byName(a, b));
+    const D = (v) => { const iso = C.toISO(v); return iso ? { v: serial(iso), s: STY.date } : { v: v || '', s: STY.text }; };
+    const T = (v, s) => ({ v: v == null ? '' : v, s: s || STY.text });
+    const groups = [['STT', 1], ['MÃ NV', 1], ['HỌ VÀ TÊN', 1], ['BỘ PHẬN', 1], ['TÀU', 1], ['CHỨC DANH', 1], ['TÌNH TRẠNG', 1], ['NGÀY SINH', 1], ['SỐ CCCD', 1], ['NGÀY CẤP', 1], ['ĐỊA CHỈ NƠI Ở', 1], ['SỐ ĐIỆN THOẠI', 1],
+      ['BẰNG CẤP / CHỨNG CHỈ', 4, ['BẰNG CẤP', 'SỐ BẰNG', 'HẠN BẰNG', 'CHỨNG CHỈ KHÁC']], [`THÂM NIÊN (tính đến ${C.viDate(today)})`, 6, ['NGÀY VÀO CTY', 'NGHỈ TỪ', 'ĐẾN', 'THÂM NIÊN ĐẾN (năm)', 'SỐ NĂM ĐÃ NGHỈ']],
+      ['BẢO HIỂM, PHỤ THUỘC', 2, ['SỐ NGƯỜI PHỤ THUỘC', 'SỐ SỔ BHXH']],
+      ['THÔNG TIN VỢ/CHỒNG', 2, ['HỌ VÀ TÊN', 'NGÀY SINH']], ...[1, 2, 3, 4].map((n) => [`CON THỨ ${n}`, 3, ['HỌ VÀ TÊN', 'NGÀY/THÁNG SINH', 'GIỚI TÍNH']]), ['GHI CHÚ / CẦN KIỂM TRA', 1]];
+    const top = [], sub = [], merges = [];
+    let c = 0;
+    for (const [label, span, subs] of groups) {
+      if (!subs) { top.push({ v: label, s: STY.head }); sub.push({ v: '', s: STY.head }); merges.push(`${col(c)}3:${col(c)}4`); c++; continue; }
+      top.push({ v: label, s: STY.head }, ...Array(span - 1).fill({ v: '', s: STY.head }));
+      sub.push(...subs.map((x) => ({ v: x, s: STY.head })));
+      merges.push(`${col(c)}3:${col(c + span - 1)}3`);
+      c += span;
+    }
+    const n = c;
+    const rows = [[{ v: 'BẢNG TỔNG HỢP NHÂN SỰ TOÀN CÔNG TY', s: STY.title }], [{ v: `Xuất từ hệ thống ngày ${C.viDate(today)} · ${list.length} người`, s: STY.sub }], top, sub];
+    merges.push('A1:L1', `A2:L2`);
+    list.forEach((p, i) => {
+      const cert = C.certFor(p, C.primaryRole(p)) || {};
+      const others = (p.certificates || []).filter((x) => x !== cert && x.id !== cert.id).map((x) => [x.type, x.number, x.expiry ? 'hạn ' + C.viDate(x.expiry) : ''].filter(Boolean).join(' – ')).join('; ');
+      const s = C.seniority(p, today);
+      const gaps = (p.serviceGaps || []).filter((g) => C.toISO(g.from));
+      const g0 = gaps[0];
+      const yearsTo = s && !s.future ? Math.round(((s.days + s.gapDays) / 365.25) * 100) / 100 : '';
+      const gapYears = s ? Math.round((s.gapDays / 365) * 100) / 100 : '';
+      const counted = s && !s.future ? Math.round((s.days / 365.25) * 100) / 100 : '';
+      const deps = p.dependentsList || [];
+      const spouse = deps.find((d) => d.relation === 'Vợ / chồng');
+      const kids = deps.filter((d) => d !== spouse && (!d.relation || d.relation === 'Con')).slice(0, 4);
+      const rest = deps.filter((d) => d !== spouse && !kids.includes(d));
+      const note = [p.employmentNotes, p.terminationDate ? 'Nghỉ việc ngày ' + C.viDate(C.toISO(p.terminationDate) || p.terminationDate) : '', gaps.length > 1 ? 'Còn ' + (gaps.length - 1) + ' giai đoạn nghỉ khác' : '',
+        rest.length ? 'Người phụ thuộc khác: ' + rest.map((d) => [d.name, d.relation].filter(Boolean).join(' – ')).join('; ') : ''].filter(Boolean).join(' · ');
+      const kid = (d) => (d ? [T(d.name), D(d.dob), T(d.gender)] : [T(''), T(''), T('')]);
+      rows.push([{ v: i + 1, s: STY.int }, T(p.employeeCode), T(p.name), T((C.areaOf(p) || {}).name), T(boatOf(p)), T(p.department || C.primaryRole(p)), T(C.EMPLOYMENT[p.employmentStatus || 'working']),
+        D(p.dob), T(p.doc), D(p.docIssueDate), T(p.currentAddress || p.address, STY.wrap), T(p.phone),
+        T(cert.type), T(cert.number), D(cert.expiry), T(others, STY.wrap),
+        D(p.hireDate), D(g0 && g0.from), D(g0 && g0.to), yearsTo === '' ? T('') : { v: yearsTo, s: STY.num }, gapYears === '' ? T('') : { v: gapYears, s: STY.num },
+        counted === '' ? T('') : { v: counted, s: STY.num }, p.dependents !== '' && p.dependents != null && !isNaN(Number(p.dependents)) ? { v: Number(p.dependents), s: STY.int } : T(p.dependents || ''), T(p.socialInsurance),
+        T(spouse && spouse.name), D(spouse && spouse.dob), ...[0, 1, 2, 3].flatMap((k) => kid(kids[k])), T(note, STY.wrap)]);
+    });
+    const first = 5, last = 4 + list.length;
+    rows.push([]);
+    rows.push([{ v: 'TỔNG CỘNG', s: STY.bold }, '', '', { f: `COUNTA(C${first}:C${last})&" người"`, s: STY.bold }]);
+    rows.push([{ v: 'Cột thâm niên tính từ "Ngày bắt đầu làm" trừ các giai đoạn nghỉ dài ghi trong hồ sơ. Không có cột lương, tình trạng đóng BHXH và số điện thoại vợ/chồng vì hệ thống không lưu các thông tin này.', s: STY.note }]);
+    const widths = [5, 9, 24, 12, 22, 20, 15, 11, 15, 11, 38, 14, 22, 14, 11, 30, 11, 11, 11, 11, 10, 12, 10, 13, 20, 11, ...[0, 1, 2, 3].flatMap(() => [20, 11, 8]), 50];
+    return styledBook([{
+      name: 'TỔNG HỢP NHÂN SỰ', widths: widths.slice(0, n), rows, merges, freeze: 'D5', filter: `A4:${col(n - 1)}${Math.max(5, last)}`, heights: { 0: 24, 2: 18, 3: 48 }
+    }, {
+      name: 'THỐNG KÊ', widths: [24, 16, 16, 16], heights: { 3: 30 },
+      rows: [[{ v: 'THỐNG KÊ NHANH (tự tính từ sheet TỔNG HỢP NHÂN SỰ)', s: STY.title }], [], [], [{ v: 'BỘ PHẬN', s: STY.head }, { v: 'TỔNG SỐ NGƯỜI', s: STY.head }, { v: 'ĐANG LÀM VIỆC', s: STY.head }, { v: 'ĐÃ NGHỈ VIỆC', s: STY.head }],
+        ...C.AREAS.map((a, k) => { const r = 5 + k; const ref = "'TỔNG HỢP NHÂN SỰ'!"; return [{ v: a.name, s: STY.text }, { f: `COUNTIF(${ref}$D$${first}:$D$${last},A${r})`, s: STY.int }, { f: `COUNTIFS(${ref}$D$${first}:$D$${last},A${r},${ref}$G$${first}:$G$${last},"Đang làm việc")`, s: STY.int }, { f: `B${r}-C${r}`, s: STY.int }]; }),
+        [{ v: 'CỘNG', s: STY.bold }, { f: `SUM(B5:B${4 + C.AREAS.length})`, s: STY.int }, { f: `SUM(C5:C${4 + C.AREAS.length})`, s: STY.int }, { f: `SUM(D5:D${4 + C.AREAS.length})`, s: STY.int }]]
+    }]);
+  }
+
+  self.Excel = { overview, styledBook, simple, daily, attendance, directory, plan, roles, compare, deadlines };
 })();

@@ -201,6 +201,7 @@
       filter.missing ? button(`Đang lọc: thiếu ${(MISSING.find((m) => m[0] === filter.missing) || [])[1]} ✕`, () => { filter.missing = ''; App.render(); }, 'chip-on', { id: 'clearMissing' }) : null,
       h('span.grow.total-count', null, `${list.length} người`),
       button('Xuất Excel (chọn cột)', () => ExportCols.dialog(list, data, 'BienNgoc_ThuyenVien.xlsx'), '', { id: 'exportPick' }),
+      button('Xuất theo mẫu tổng hợp', async () => download(await Excel.overview(list, data), 'BienNgoc_TongHopThuyenVien.xlsx'), '', { id: 'exportOverview' }),
       button('Xuất danh mục chuẩn', async () => download(await Excel.directory(list), 'BienNgoc_DanhMucThuyenVien.xlsx'), 'ghost', { title: 'Đủ cột theo mẫu chuẩn, dùng để lưu trữ hoặc nhập lại' }),
       edit ? button('+ Thêm thuyền viên', () => editor(null), 'primary', { id: 'addCrew' }) : null));
 
