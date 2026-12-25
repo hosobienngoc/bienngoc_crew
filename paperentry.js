@@ -24,13 +24,16 @@
     ['Ô', 'Ô', 'Nghỉ ốm'],
     ['RC', 'R', 'Nghỉ việc riêng có lương'],
     ['RO', 'RO', 'Nghỉ việc riêng không lương'],
+    ['-', '-', 'Không xác định (không đọc được trên giấy): không ghi vào hệ thống, giữ nguyên công hiện có'],
   ];
   /* Phím tắt khi đang chọn một ô. */
-  const KEYS = { n: 'NĐ', v: 'TV', x: 'X', s: 'Sc', l: 'LĐ', b: 'BA', h: 'H', k: 'KP', t: 'TS', p: 'P', o: 'Ô', r: 'RC', e: 'RO' };
+  const KEYS = { n: 'NĐ', v: 'TV', x: 'X', s: 'Sc', l: 'LĐ', b: 'BA', h: 'H', k: 'KP', t: 'TS', p: 'P', o: 'Ô', r: 'RC', e: 'RO', '-': '-' };
   const DOW = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
   const HEIGHTS = [22, 32, 44, 58];
 
-  const kindOf = (code) => (Views.attendance && Views.attendance.kind ? Views.attendance.kind(code) : '');
+  const UNK = '-'; // không xác định: chỉ để đánh dấu khi đối chiếu, không ghi vào hệ thống và không tính công
+  const kindOf = (code) => (code === UNK ? 'unk' : Views.attendance && Views.attendance.kind ? Views.attendance.kind(code) : '');
+  const isChg = (c) => c.on && c.val !== c.init && c.val !== UNK;
 
   function open(opts) {
     if (!S.user || S.user.role !== 'admin') return;
@@ -51,6 +54,8 @@
     const applyStage = () => {
       stage.style.height = `${HEIGHTS[st.hIdx]}vh`;
       img.style.width = `${Math.round(st.zoom * 100)}%`;
+      // Ảnh và bảng cùng nằm gọn trong màn hình: bảng cuộn riêng bên dưới ảnh, hàng ngày tháng luôn thấy.
+      gridBox.style.maxHeight = `max(200px, calc(${100 - HEIGHTS[st.hIdx]}vh - 330px))`;
     };
     const fileInput = h('input', { type: 'file', accept: UI.IMAGE_ACCEPT, hidden: true, id: 'peFile', onchange: async (e) => {
       const f = e.target.files[0];
@@ -157,7 +162,7 @@
       drawAdd();
     }
 
-    const rowTotals = (r) => C.attTotals(r.cells.filter((c) => c.on && c.val).map((c) => c.val));
+    const rowTotals = (r) => C.attTotals(r.cells.filter((c) => c.on && c.val && c.val !== UNK).map((c) => c.val));
     function updateRow(r) {
       const t = rowTotals(r);
       const el = gridBox.querySelector(`[data-row="${CSS.escape(r.p.id)}"]`);
@@ -172,9 +177,10 @@
       else { chk.textContent = `⚠ lệch ${t.work - typed > 0 ? '+' : ''}${t.work - typed}`; chk.classList.add('bad'); }
     }
     function updateSummary() {
-      const changed = [...cells.values()].filter((c) => c.on && c.val !== c.init).length;
+      const changed = [...cells.values()].filter(isChg).length;
+      const unk = [...cells.values()].filter((c) => c.on && c.val === UNK).length;
       const off = rows.filter((r) => { const t = Number(r.paper); return r.paper !== '' && t !== rowTotals(r).work; }).length;
-      summary.replaceChildren(`Đã đổi ${changed} ô so với hệ thống`, off ? h('span.bad', null, ` · ${off} người lệch với "Ngày công" trên giấy`) : '');
+      summary.replaceChildren(`Đã đổi ${changed} ô so với hệ thống`, unk ? h('span.muted', null, ` · ${unk} ô không xác định (-), giữ nguyên công hiện có`) : '', off ? h('span.bad', null, ` · ${off} người lệch với "Ngày công" trên giấy`) : '');
       const save = document.getElementById('peSave');
       if (save) save.disabled = !changed;
     }
@@ -182,7 +188,7 @@
       const td = gridBox.querySelector(`[data-cell="${CSS.escape(c.id)}"]`);
       if (!td) return;
       td.replaceChildren(c.val ? h('b.code', { class: kindOf(c.val) }, c.val) : '');
-      td.classList.toggle('chg', c.on && c.val !== c.init);
+      td.classList.toggle('chg', isChg(c));
     }
     function setVal(id, code) {
       const c = cells.get(id);
@@ -221,7 +227,7 @@
           if (!st.brush) return;
           r.cells.forEach((c) => setVal(c.id, st.brush));
         } }, r.p.name, h('small', null, C.primaryRole(r.p) + (r.p.boatId !== st.boat ? ' · hiện ở ' + ((S.view.boats.find((b) => b.id === r.p.boatId) || {}).name || 'tàu khác') : ''))),
-        r.cells.map((c) => h('td.pe-cell', { 'data-cell': c.id, tabindex: c.on ? (c.id === focusId ? 0 : -1) : null, class: (c.on ? '' : 'gone') + (c.on && c.val !== c.init ? ' chg' : '') },
+        r.cells.map((c) => h('td.pe-cell', { 'data-cell': c.id, tabindex: c.on ? (c.id === focusId ? 0 : -1) : null, class: (c.on ? '' : 'gone') + (isChg(c) ? ' chg' : '') },
           c.val ? h('b.code', { class: kindOf(c.val) }, c.val) : c.ext ? h('small.pe-ext', { title: 'Tàu ngoài: ' + ((S.view.boats.find((b) => b.id === c.ext) || {}).name || '') }, '→' + (((S.view.boats.find((b) => b.id === c.ext) || {}).name || '?').match(/\d+\s*$/) || ['?'])[0].trim()) : '')),
         h('td.pe-work', null, '0'), h('td.pe-leave', null, '0'),
         h('td', null, h('input', { type: 'number', min: '0', max: '31', step: 'any', class: 'pe-paper', 'aria-label': `Công trên giấy của ${r.p.name}`, oninput: (e) => { r.paper = e.target.value; updateRow(r); updateSummary(); } })),
@@ -315,7 +321,7 @@
 
     modal('Nhập công từ bảng chấm công giấy', body, (close) => [
       button('Đóng', async () => {
-        const changed = [...cells.values()].some((c) => c.on && c.val !== c.init);
+        const changed = [...cells.values()].some(isChg);
         if (changed && !(await confirmBox('Đóng không lưu?', 'Các ô đã sửa chưa được ghi vào hệ thống.', 'Đóng, bỏ thay đổi'))) return;
         document.removeEventListener('pointerup', stopPaint);
         document.removeEventListener('pointercancel', stopPaint);
@@ -325,7 +331,9 @@
         const index = C.attendanceIndex(S.view);
         const ops = [];
         let blocked = 0;
+        let unknown = 0;
         for (const c of cells.values()) {
+          if (c.on && c.val === UNK) { unknown++; continue; }
           if (!c.on || c.val === c.init) continue;
           if (c.val === c.auto) {
             if (index.adjust[c.id]) ops.push({ type: 'adjust.set', date: c.date, personId: c.p.id, code: '', reason: '' });
@@ -340,7 +348,7 @@
         }
         if (!ops.length) return toast(blocked ? `${blocked} ô bị bỏ qua vì người đó đang có tên trong danh sách chạy tàu.` : 'Chưa có thay đổi nào để ghi.', 'warn');
         const boat = (boats.find((b) => b.id === st.boat) || {}).name || '';
-        if (!(await confirmBox('Ghi vào bảng công', `Ghi ${ops.length} ô công của ${boat}, tháng ${st.month.slice(5)}/${st.month.slice(0, 4)}? Các ô này sẽ hiện là "sửa tay" trong Bảng công; bấm "Tự tính lại" ở ô đó để trả về tự tính.${blocked ? ` ${blocked} ô nghỉ sẽ bị bỏ qua vì người đó đang có tên trong danh sách chạy tàu.` : ''}`, 'Ghi'))) return;
+        if (!(await confirmBox('Ghi vào bảng công', `Ghi ${ops.length} ô công của ${boat}, tháng ${st.month.slice(5)}/${st.month.slice(0, 4)}? Các ô này sẽ hiện là "sửa tay" trong Bảng công; bấm "Tự tính lại" ở ô đó để trả về tự tính.${blocked ? ` ${blocked} ô nghỉ sẽ bị bỏ qua vì người đó đang có tên trong danh sách chạy tàu.` : ''}${unknown ? ` ${unknown} ô đánh dấu không xác định (-) được giữ nguyên.` : ''}`, 'Ghi'))) return;
         document.removeEventListener('pointerup', stopPaint);
         document.removeEventListener('pointercancel', stopPaint);
         close();

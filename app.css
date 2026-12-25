@@ -568,7 +568,7 @@ table.att th.tday{background-color:#1d6fb8}
 /* Nhập công từ bảng giấy: hàng ngày tháng và cột họ tên luôn cố định khi cuộn */
 .pe-grid{max-height:58vh;overflow:auto}
 .pe-table thead th{position:sticky;top:0;z-index:3;background-color:#f5ecec;box-shadow:0 1px 0 #d9c9cc}
-.pe-table thead th.pe-name{left:0;z-index:6;background-color:#f5ecec}
+.pe-table thead th.pe-name{left:0;z-index:4;background-color:#f5ecec}
 /* Bằng cấp (tài khoản nhân viên tàu) và thông báo */
 .cert-row{display:flex;gap:8px;justify-content:space-between;align-items:center;flex-wrap:wrap;padding:8px 0;border-top:1px solid var(--line)}
 .cert-row small{color:var(--muted)}
@@ -579,3 +579,5 @@ small.block{display:block}
 .pe-add{margin:6px 0;flex-wrap:wrap}
 td.ext,.pe-ext{color:#7a6a6d;font-size:.78em;font-style:italic;background:#f1ecec}
 table.att td.ext{text-align:center}
+.pe-table .code.unk{background:#e7e2e3;color:#6b6063}
+.pe-brush .code.unk{background:#e7e2e3;color:#6b6063}
