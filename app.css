@@ -575,3 +575,5 @@ table.att th.tday{background-color:#1d6fb8}
 .cert-meta{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
 .todo li.fresh{background:#fff7e0}
 small.block{display:block}
+
+.pe-add{margin:6px 0;flex-wrap:wrap}
