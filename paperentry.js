@@ -114,6 +114,13 @@
     /* ---------- bảng ---------- */
     const brushBar = h('div.pe-brushes', { id: 'peBrushes' });
     const summary = h('p.pe-summary', { id: 'peSummary' });
+    /* Bảng giấy phần lớn là một mã (thường NĐ): điền các ô còn trống bằng cọ rồi chỉ sửa các ô khác. */
+    const fillEmpty = button('Điền các ô trống bằng cọ đang chọn', () => {
+      if (!st.brush || st.brush === 'AUTO') return toast('Chọn một cọ (ví dụ NĐ) trước.', 'warn');
+      let n = 0;
+      cells.forEach((c) => { if (c.on && !c.val) { setVal(c.id, st.brush); n++; } });
+      toast(n ? `Đã điền ${n} ô trống. Bây giờ chỉ cần sửa các ô khác trên giấy.` : 'Không còn ô trống.', n ? 'ok' : 'warn');
+    }, '', { id: 'peFillEmpty' });
     const gridBox = h('div.scroll-x.pe-grid', { id: 'peGrid' });
     const setBrush = (code) => {
       st.brush = st.brush === code ? '' : code;
@@ -282,7 +289,7 @@
     const boatSel = select({ id: 'peBoat', 'aria-label': 'Tàu', onchange: (e) => { st.boat = e.target.value; reload(); } }, boats.map((b) => [b.id, b.name]), st.boat);
     const monthIn = h('input', { type: 'month', id: 'peMonth', 'aria-label': 'Tháng', value: st.month, onchange: (e) => { if (e.target.value) { st.month = e.target.value; reload(); } } });
 
-    const help = h('p.muted.pe-help', null, 'Cách nhập: chọn một "cọ" rồi bấm hoặc rê chuột lên các ô (bấm tiêu đề ngày hoặc tên để điền cả cột, cả hàng). Hoặc bấm một ô rồi gõ phím: ',
+    const help = h('p.muted.pe-help', null, 'Mẹo: chụp bảng giấy thẳng từ trên xuống, đủ sáng, giấy phẳng thì ảnh rõ hơn. Cách nhập: chọn cọ phổ biến nhất (thường NĐ), bấm "Điền các ô trống", rồi chỉ sửa các ô khác trên giấy. Hoặc chọn một "cọ" rồi bấm hoặc rê chuột lên các ô (bấm tiêu đề ngày hoặc tên để điền cả cột, cả hàng). Hoặc bấm một ô rồi gõ phím: ',
       h('b', null, 'N'), '=NĐ · ', h('b', null, 'V'), '=V1/2 · ', h('b', null, 'X'), ' · ', h('b', null, 'S'), '=SC · ', h('b', null, 'L'), '=LĐ · ', h('b', null, 'B'), '=BA · ', h('b', null, 'H'), ' · ',
       h('b', null, 'K'), '=KP · ', h('b', null, 'T'), '=TS · ', h('b', null, 'P'), ' · ', h('b', null, 'O'), '=Ô · ', h('b', null, 'R'), ' · ', h('b', null, 'E'), '=RO · Delete=tự tính. Nhập "Công trên giấy" để hệ thống báo ô nào đếm lệch.');
 
@@ -290,7 +297,7 @@
       h('div.pe-top', null,
         h('div.toolbar', null, h('label', null, 'Tàu ', boatSel), h('label', null, 'Tháng ', monthIn)),
         photoBar, stage),
-      h('div.pe-tools', null, brushBar, summary),
+      h('div.pe-tools', null, brushBar, fillEmpty, summary),
       gridBox, help);
     drawBrushes();
     applyStage();
