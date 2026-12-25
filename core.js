@@ -46,7 +46,7 @@
   const DEPARTMENTS = ['Thuyền trưởng', 'Thuyền phó', 'Máy trưởng', 'Máy phó', 'Bar trưởng', 'Bar phó', 'Bếp trưởng', 'Bếp phó'];
   const LEAVE_TYPES = [
     ['PN', 'Nghỉ phép năm'],
-    ['P', 'Ngày nghỉ theo quy định'],
+    ['P', 'Nghỉ có phép'],
     ['Ô', 'Nghỉ ốm'],
     ['RO', 'Việc riêng không lương'],
     ['RC', 'Việc riêng có lương'],
@@ -55,8 +55,8 @@
   ];
   const ATT_CODES = [
     ['HD', 'Đi làm hướng dẫn viên theo điều động của công ty'],
-    ['LV', 'Đi làm tại văn phòng, tổ dịch vụ'],
-    ['X', 'Tàu đỗ nghỉ không khách'],
+    ['X', 'Tàu đỗ nghỉ không khách (tàu) · Đi làm (văn phòng, tổ dịch vụ)'],
+    ['/', 'Làm nửa ngày (văn phòng, tổ dịch vụ)'],
     ['Sc', 'Tàu đỗ nghỉ do hỏng hóc phải sửa chữa'],
     ['NĐ', 'Đi ngủ đêm'],
     ['TV', 'Thăm vịnh trong ngày, đi Gia Luận'],
@@ -70,14 +70,15 @@
     ['KP', 'Trốn việc, tự ý nghỉ không phép hoặc không được chấp thuận'],
     ['Ô', 'Nghỉ ốm'],
     ['TS', 'Nghỉ thai sản'],
-    ['P', 'Ngày nghỉ theo qui định trong tháng'],
+    ['P', 'Nghỉ có phép'],
     ['PN', 'Nghỉ phép năm'],
   ];
   const LEAVE_ATT_CODES = ['PN', 'Ô', 'RO', 'RC', 'TS', 'BU', 'P', 'KP'];
   /* Ngày công: mọi ngày đã có mã công mà không phải ngày nghỉ (kể cả tàu đỗ X, Sc, LĐ, BA). Ngày nghỉ: LEAVE_ATT_CODES. */
-  const WORK_ATT_CODES = ['NĐ', 'HD', 'TV', 'TN', 'H', 'LV'];
+  const WORK_ATT_CODES = ['NĐ', 'HD', 'TV', 'TN', 'H', '/'];
   const sumCodes = (codes, list) => codes.filter((c) => list.includes(c)).length;
-  const attTotals = (codes) => ({ work: codes.filter((c) => c && !LEAVE_ATT_CODES.includes(c)).length, leave: sumCodes(codes, LEAVE_ATT_CODES) });
+  /* Mã "/" (làm nửa ngày) tính 0,5 công; các mã khác không phải ngày nghỉ tính 1 công. */
+  const attTotals = (codes) => ({ work: codes.reduce((n, c) => (c && !LEAVE_ATT_CODES.includes(c) ? n + (c === '/' ? 0.5 : 1) : n), 0), leave: sumCodes(codes, LEAVE_ATT_CODES) });
   const STATUS = { pending: 'Chờ duyệt', approved: 'Đã duyệt', rejected: 'Từ chối' };
   const EMPLOYMENT = { working: 'Đang làm việc', paused: 'Tạm nghỉ', left: 'Đã nghỉ việc' };
   const TRIP_DEFAULTS = {
@@ -507,7 +508,7 @@
   function attendanceCode(index, date, p) {
     if (!employedOn(p, date)) return '';
     const adj = index.adjust[date + '|' + p.id];
-    if (adj) return adj.code;
+    if (adj) return adj.code === 'LV' ? 'X' : adj.code; // 'LV' là mã cũ (đã bỏ), nay dùng X
     const leave = (index.leaves[p.id] || []).find((l) => covers(l, date));
     if (leave) return leave.type;
     if (!isBoatCrew(p)) return ''; // văn phòng, tổ dịch vụ: không có lịch tàu, công do điều hành chấm tay

@@ -12,10 +12,10 @@
   const tone = (code) => (code === 'NĐ' ? 'nd' : code === 'X' ? 'x' : code === 'P' ? 'p' : code ? 'leave' : '');
   /* Điện thoại: tên ngắn và màu của từng ký hiệu. */
   const SHORT = {
-    NĐ: 'Ngủ đêm', HD: 'Hướng dẫn viên', LV: 'Đi làm', TV: 'Thăm vịnh', TN: 'Đi tàu ngoài', H: 'Học, họp', X: 'Tàu đỗ', Sc: 'Sửa chữa', LĐ: 'Lên đà', BA: 'Tránh bão',
-    P: 'Nghỉ trong tháng', PN: 'Phép năm', BU: 'Nghỉ bù', RC: 'Việc riêng có lương', TS: 'Thai sản', Ô: 'Nghỉ ốm', RO: 'Việc riêng không lương', KP: 'Không phép',
+    NĐ: 'Ngủ đêm', HD: 'Hướng dẫn viên', '/': 'Nửa ngày', TV: 'Thăm vịnh', TN: 'Đi tàu ngoài', H: 'Học, họp', X: 'Tàu đỗ / Đi làm', Sc: 'Sửa chữa', LĐ: 'Lên đà', BA: 'Tránh bão',
+    P: 'Nghỉ có phép', PN: 'Phép năm', BU: 'Nghỉ bù', RC: 'Việc riêng có lương', TS: 'Thai sản', Ô: 'Nghỉ ốm', RO: 'Việc riêng không lương', KP: 'Không phép',
   };
-  const GROUPS = { night: ['NĐ'], work: ['HD', 'LV', 'TV', 'TN', 'H'], idle: ['X', 'LĐ', 'BA'], repair: ['Sc'], rest: ['P'], leave: ['PN', 'BU', 'RC', 'TS'], sick: ['Ô'], bad: ['RO', 'KP'] };
+  const GROUPS = { night: ['NĐ'], work: ['HD', '/', 'TV', 'TN', 'H'], idle: ['X', 'LĐ', 'BA'], repair: ['Sc'], rest: ['P'], leave: ['PN', 'BU', 'RC', 'TS'], sick: ['Ô'], bad: ['RO', 'KP'] };
   const kind = (code) => (code ? 'k-' + (Object.keys(GROUPS).find((g) => GROUPS[g].includes(code)) || 'idle') : '');
   /* Nơi làm việc của một người: tên tàu (thuyền viên) hoặc tên khu vực (văn phòng, tổ dịch vụ). */
   const place = (p) => (C.isBoatCrew(p) ? S.view.boats.find((b) => b.id === p.boatId)?.name || '' : (C.areaOf(p) || {}).name || '');

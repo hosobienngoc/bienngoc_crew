@@ -214,7 +214,7 @@
         r.cells.map((c) => h('td.pe-cell', { 'data-cell': c.id, tabindex: c.on ? (c.id === focusId ? 0 : -1) : null, class: (c.on ? '' : 'gone') + (c.on && c.val !== c.init ? ' chg' : '') },
           c.val ? h('b.code', { class: kindOf(c.val) }, c.val) : '')),
         h('td.pe-work', null, '0'), h('td.pe-leave', null, '0'),
-        h('td', null, h('input', { type: 'number', min: '0', max: '31', class: 'pe-paper', 'aria-label': `Công trên giấy của ${r.p.name}`, oninput: (e) => { r.paper = e.target.value; updateRow(r); updateSummary(); } })),
+        h('td', null, h('input', { type: 'number', min: '0', max: '31', step: 'any', class: 'pe-paper', 'aria-label': `Công trên giấy của ${r.p.name}`, oninput: (e) => { r.paper = e.target.value; updateRow(r); updateSummary(); } })),
         h('td.pe-check')));
       const table = h('table.pe-table', { id: 'peTable' }, h('thead', null, head), h('tbody', null, body));
       table.addEventListener('pointerdown', (e) => {
