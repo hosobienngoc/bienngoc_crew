@@ -62,6 +62,25 @@
     };
   }
 
+  /* Thông báo: nhân viên tàu vừa cập nhật bằng cấp. "Đã xem" nhớ riêng trên từng máy. */
+  const SEEN_KEY = 'bn.noticeSeen';
+  const seenAt = () => { try { return localStorage.getItem(SEEN_KEY) || ''; } catch (e) { return ''; } };
+  function certNotices(data) {
+    const list = (data.notices || []).filter((n) => n.kind === 'cert');
+    if (!list.length) return [];
+    const seen = seenAt();
+    const fresh = list.filter((n) => n.at > seen);
+    const shown = (fresh.length ? fresh : list).slice(0, fresh.length ? 20 : 5);
+    const when = (iso) => { const d = new Date(iso); return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
+    const open = (id) => { App.go('crew'); setTimeout(() => Views.crew.open && Views.crew.open(id), 0); };
+    return [card('Thông báo bằng cấp', fresh.length ? `${fresh.length} mới` : 'Không có thông báo mới',
+      h('ul.todo', { id: 'certNotices' }, shown.map((n) => h('li', { 'data-notice': n.id, class: n.at > seen ? 'fresh' : '' },
+        h('span', null, h('strong', null, n.personName), ` (${n.boatName || 'chưa phân tàu'}) · ${n.certType || 'bằng cấp'} · ${when(n.at)} · ${n.by}`,
+          h('small', { class: 'muted block' }, n.changes.join('; '))),
+        S.user.role === 'manager' && !n.personId ? null : button('Xem hồ sơ', () => open(n.personId))))),
+      fresh.length ? button('Đánh dấu đã xem', () => { try { localStorage.setItem(SEEN_KEY, list[0].at); } catch (e) { /* bỏ qua */ } App.render(); }, 'ghost', { id: 'noticeSeen' }) : null)];
+  }
+
   /* Quản trị, Điều hành, Quản lý. */
   function officeBoard(root, data, today) {
     const edit = App.canEdit();
@@ -92,6 +111,8 @@
       tile('leave', onLeave.length, 'Đang nghỉ', 'theo báo nghỉ đã duyệt', '', () => App.go('leave')),
       tile('pending', pending.length, 'Đơn nghỉ chờ duyệt', '', pending.length ? 'warn' : '', () => App.go('leave')),
       tile('alerts', alerted.length, 'Sắp/đã hết hạn', 'bằng cấp, hợp đồng', expired.length ? 'bad' : alerted.length ? 'warn' : '', showAlerts)));
+
+    root.append(...certNotices(data));
 
     /* Việc cần làm */
     const todo = [];

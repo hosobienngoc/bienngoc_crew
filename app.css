@@ -564,3 +564,14 @@ table.cmp td.bad{color:var(--bad,#b3261e);font-weight:700}
 table.att thead th{position:sticky;top:0;z-index:2;background-color:#f5ecec;box-shadow:0 1px 0 #d9c9cc}
 table.att thead th.name{left:0;z-index:5}
 table.att th.tday{background-color:#1d6fb8}
+
+/* Nhập công từ bảng giấy: hàng ngày tháng và cột họ tên luôn cố định khi cuộn */
+.pe-grid{max-height:58vh;overflow:auto}
+.pe-table thead th{position:sticky;top:0;z-index:3;background-color:#f5ecec;box-shadow:0 1px 0 #d9c9cc}
+.pe-table thead th.pe-name{left:0;z-index:6;background-color:#f5ecec}
+/* Bằng cấp (tài khoản nhân viên tàu) và thông báo */
+.cert-row{display:flex;gap:8px;justify-content:space-between;align-items:center;flex-wrap:wrap;padding:8px 0;border-top:1px solid var(--line)}
+.cert-row small{color:var(--muted)}
+.cert-meta{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.todo li.fresh{background:#fff7e0}
+small.block{display:block}

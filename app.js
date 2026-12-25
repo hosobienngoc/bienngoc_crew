@@ -3,7 +3,7 @@
   'use strict';
   const { h, button, field, toast, modal, confirmBox } = UI;
   const C = Core;
-  const APP_BUILD = '1.30.6';
+  const APP_BUILD = '1.31.0';
 
   /* Các tệp của ứng dụng phải cùng một phiên bản. Nếu trình duyệt còn giữ tệp cũ (hoặc tải lên GitHub thiếu tệp),
      báo rõ và cho tải lại bản mới thay vì để trang lỗi khó hiểu. */
@@ -29,6 +29,7 @@
     { id: 'home', label: 'Tổng quan', icon: '📊', roles: ['admin', 'coord', 'staff', 'manager'] },
     { id: 'today', label: 'Danh bạ thuyền viên', short: 'Danh bạ', icon: '⚓', roles: ['admin', 'coord', 'manager'] },
     { id: 'roster', label: 'Danh bạ thuyền viên', short: 'Danh bạ', icon: '⚓', roles: ['staff'] },
+    { id: 'certs', label: 'Bằng cấp', icon: '🎓', roles: ['staff'] },
     { id: 'leave', label: 'Báo nghỉ', icon: '📅', roles: ['admin', 'coord', 'staff', 'manager'] },
     { id: 'plan', label: 'Lịch nghỉ dự kiến', short: 'Dự kiến', icon: '🗓', roles: ['admin', 'coord', 'staff', 'manager'] },
     { id: 'attendance', label: 'Bảng công', icon: '▦', roles: ['admin', 'coord', 'staff', 'manager'] },
@@ -189,6 +190,7 @@
       case 'plan.max': return 'Số ngày nghỉ tối đa tháng ' + op.month;
       case 'roster.upload': return 'Ảnh danh bạ ngày ' + C.viDate(op.date);
       case 'roster.decide': return 'Duyệt ảnh danh bạ';
+      case 'cert.save': return 'Bằng cấp của ' + person(op.personId);
       case 'image.upload': return 'Ảnh bằng cấp của ' + person(op.personId);
       default: return op.type;
     }

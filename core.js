@@ -565,6 +565,15 @@
       case 'crew.save':
         upsert(data.crew, keepV(data.crew, clone(op.record)));
         break;
+      case 'cert.save': {
+        const person = data.crew.find((x) => x.id === op.personId);
+        if (!person) break;
+        person.certificates = person.certificates || [];
+        const cur = person.certificates.find((c) => c.id === op.cert.id);
+        if (cur) Object.assign(cur, clone(op.cert));
+        else person.certificates.push(clone(op.cert));
+        break;
+      }
       case 'trip.save': {
         const rec = keepV(data.trips, clone(op.record));
         if (rec.locked && !rec.lockedBy) rec.lockedBy = user.username;
@@ -628,6 +637,7 @@
     switch (op.type) {
       case 'boat.save': return ['boats', op.record.id];
       case 'crew.save': return ['crew', op.record.id];
+      case 'cert.save': return ['crew', op.personId];
       case 'trip.save': return ['trips', op.record.id];
       case 'leave.save': return ['leaves', op.record.id];
       case 'leave.delete':
@@ -702,7 +712,7 @@
     return r;
   }
 
-  const BUILD = '1.30.6';
+  const BUILD = '1.31.0';
   const api = { BUILD, WORK_ATT_CODES, congOf, congText, fmtCong, attTotals, planCompare, PLAN_STATUS, PLAN_MAX_DEFAULT, planMax, isCook, planPeople, planCheck, tickets, tripTotal, matchRoster, roleFromText,
     ROLE_NAMES, REPORT_ROLES, BUILTIN_ROLES, applyRoles, DEFAULT_AREAS, AREAS, applyAreas, areaOf, isBoatCrew, parseCode, formatCode, maxCode, nextEmployeeCode, DEPARTMENTS, LEAVE_TYPES, ATT_CODES, LEAVE_ATT_CODES, STATUS, EMPLOYMENT, TRIP_DEFAULTS, P_LIMIT_DEFAULT,
     clone, pad, todayISO, addDays, monthDays, viDate, weekday, toISO, daysUntil, checkCrew, OFFBOARD, CONTRACT_TYPES, seniority, seniorityText, milestone, contractIssues, offboarding, normRole, splitRoles, qualifications, primaryRole,

@@ -33,7 +33,7 @@
   };
 
   /* ---------- Trạng thái ---------- */
-  const emptyData = () => ({ boats: [], crew: [], trips: [], leaves: [], adjust: [], settings: [], images: [], rosters: [], plans: [], contracts: [] });
+  const emptyData = () => ({ boats: [], crew: [], trips: [], leaves: [], adjust: [], settings: [], images: [], rosters: [], plans: [], contracts: [], notices: [] });
   const isUpload = (o) => o.type === 'image.upload' || o.type === 'roster.upload';
   const state = {
     user: null, token: '', base: emptyData(), view: emptyData(), rev: -1, stamp: '', from: '',
@@ -203,6 +203,7 @@
     view.rosters = view.rosters || [];
     view.plans = view.plans || [];
     view.contracts = view.contracts || [];
+    view.notices = view.notices || [];
     for (const op of state.outbox) {
       // Bản đang chờ bạn chọn (xung đột) vẫn hiện trên màn hình, để không bị "quay về dữ liệu cũ".
       if (op.status !== 'rejected' && !isUpload(op)) C.applyOp(view, op, state.user);
@@ -323,7 +324,7 @@
   async function pushImages() {
     for (const op of state.outbox.filter((o) => o.type === 'image.upload' && o.status === 'queued')) {
       // Chờ hồ sơ được lưu xong rồi mới gửi ảnh.
-      if (state.outbox.some((o) => o.type === 'crew.save' && o.record.id === op.personId)) continue;
+      if (state.outbox.some((o) => (o.type === 'crew.save' && o.record.id === op.personId) || (o.type === 'cert.save' && o.personId === op.personId))) continue;
       try {
         const res = await call('image.upload', {
           opId: op.opId, personId: op.personId, certId: op.certId, side: op.side, mimeType: op.mimeType, base64: op.base64, readOCR: false,
