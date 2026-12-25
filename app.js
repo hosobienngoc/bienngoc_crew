@@ -3,6 +3,26 @@
   'use strict';
   const { h, button, field, toast, modal, confirmBox } = UI;
   const C = Core;
+  const APP_BUILD = '1.30.6';
+
+  /* Các tệp của ứng dụng phải cùng một phiên bản. Nếu trình duyệt còn giữ tệp cũ (hoặc tải lên GitHub thiếu tệp),
+     báo rõ và cho tải lại bản mới thay vì để trang lỗi khó hiểu. */
+  async function hardReload() {
+    try {
+      const regs = (navigator.serviceWorker && (await navigator.serviceWorker.getRegistrations())) || [];
+      await Promise.all(regs.map((r) => r.unregister()));
+      if (window.caches) await Promise.all((await caches.keys()).map((k) => caches.delete(k)));
+    } catch (e) { /* vẫn tải lại */ }
+    location.reload();
+  }
+  function staleNotice(root) {
+    let tried = false;
+    try { tried = sessionStorage.getItem('bn.stale') === '1'; sessionStorage.setItem('bn.stale', '1'); } catch (e) { /* bỏ qua */ }
+    if (!tried) { hardReload(); return; }
+    root.replaceChildren(h('main', null,
+      h('p.note.bad', { id: 'staleNotice' }, `Ứng dụng đang có tệp lẫn giữa hai phiên bản (trang ${APP_BUILD}, nhưng tệp core.js là ${C.BUILD || 'cũ'}). Bấm "Tải lại bản mới". Nếu vẫn báo, hãy kiểm tra lại các tệp đã tải lên GitHub (thiếu hoặc chưa ghi đè core.js).`),
+      h('button', { type: 'button', class: 'primary', onclick: hardReload }, 'Tải lại bản mới')));
+  }
   const S = Store.state;
 
   const MENU = [
@@ -70,6 +90,8 @@
     const nav = h('nav.tabs', null, items.map((m) =>
       h('button', { type: 'button', class: m.id === app.page ? 'active' : '', onclick: () => app.go(m.id), 'data-page': m.id },
         h('i', { 'aria-hidden': 'true' }, m.icon), h('span.full', null, m.label), h('span.short', null, m.short || m.label), m.id === 'leave' && pendingCount() && app.canEdit() ? h('b.count', null, pendingCount()) : null, m.id === 'plan' && app.canEdit() && Plan.waiting().length ? h('b.count', null, Plan.waiting().length) : null)));
+    if (C.BUILD !== APP_BUILD) return staleNotice(root);
+    try { sessionStorage.removeItem('bn.stale'); } catch (e) { /* bỏ qua */ }
     root.replaceChildren(...[header(), nav, problems(), main].filter(Boolean));
     try {
       applyPrefs(app.page);
@@ -187,7 +209,7 @@
 
   function accountMenu() {
     modal(S.user.name || S.user.username, h('div.stack', null,
-      h('p.muted', null, `Tài khoản ${S.user.username} · ${C.ROLE_NAMES[S.user.role]} · phiên bản 1.30.4`)),
+      h('p.muted', null, `Tài khoản ${S.user.username} · ${C.ROLE_NAMES[S.user.role]} · phiên bản ${APP_BUILD}`)),
     (close) => [
       button('Đổi mật khẩu', () => { close(); changeDialog(); }),
       button('Đăng xuất', async () => {

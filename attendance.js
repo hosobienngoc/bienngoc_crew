@@ -186,7 +186,7 @@
     }
 
     root.append(detail);
-    root.append(people.length ? h('div.scroll-x', null, table) : h('p.note', null, 'Không có nhân viên phù hợp.'));
+    root.append(people.length ? h('div.scroll-x.att-scroll', null, table) : h('p.note', null, 'Không có nhân viên phù hợp.'));
     if (bar) {
       root.append(bar);
       paint();
