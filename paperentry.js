@@ -34,7 +34,7 @@
 
   function open(opts) {
     if (!S.user || S.user.role !== 'admin') return;
-    const st = { month: (opts && opts.month) || C.todayISO().slice(0, 7), boat: (opts && opts.boat) || '', brush: '', extra: new Set(), zoom: 1, rot: 0, hIdx: 1 };
+    const st = { month: (opts && opts.month) || C.todayISO().slice(0, 7), boat: (opts && opts.boat) || '', brush: '', zoom: 1, rot: 0, hIdx: 1 };
     let rows = [];
     let cells = new Map();
     let focusId = '';
@@ -140,20 +140,15 @@
       const index = C.attendanceIndex(S.view);
       const auto = Object.assign({}, index, { adjust: Object.create(null) });
       const keys = C.monthDays(st.month);
-      // Người từng chạy tàu này trong tháng (nay đã sang tàu khác) cũng được đưa vào bảng.
-      const sailed = new Set();
-      for (const t of S.view.trips) {
-        if (!t.locked || t.id.slice(0, 7) !== st.month) continue;
-        const b = t.boats && t.boats[st.boat];
-        if (b && t.selected.includes(st.boat)) for (const m of b.crew || []) sailed.add(m.id);
-      }
-      const people = C.sortPeople(S.view.crew.filter((p) => C.isBoatCrew(p) && (p.boatId === st.boat || sailed.has(p.id) || st.extra.has(p.id)) && (C.isWorking(p) || keys.some((k) => C.attendanceCode(index, k, p)))), S.view.boats);
+      const sheet = C.sheetPeople(S.view, st.month, st.boat, keys, index);
+      const people = C.sortPeople(sheet.rows, S.view.boats);
       rows = people.map((p) => ({
         p, paper: '',
         cells: keys.map((date) => {
-          const on = C.employedOn(p, date);
+          const own = sheet.boatOf(p, date) === st.boat;
+          const on = C.employedOn(p, date) && own;
           const init = on ? C.attendanceCode(index, date, p) : '';
-          return { id: `${date}|${p.id}`, date, p, on, init, auto: on ? C.attendanceCode(auto, date, p) : '', val: init };
+          return { id: `${date}|${p.id}`, date, p, on, ext: C.employedOn(p, date) && !own ? sheet.boatOf(p, date) : '', init, auto: on ? C.attendanceCode(auto, date, p) : '', val: init };
         }),
       }));
       cells = new Map();
@@ -227,7 +222,7 @@
           r.cells.forEach((c) => setVal(c.id, st.brush));
         } }, r.p.name, h('small', null, C.primaryRole(r.p) + (r.p.boatId !== st.boat ? ' · hiện ở ' + ((S.view.boats.find((b) => b.id === r.p.boatId) || {}).name || 'tàu khác') : ''))),
         r.cells.map((c) => h('td.pe-cell', { 'data-cell': c.id, tabindex: c.on ? (c.id === focusId ? 0 : -1) : null, class: (c.on ? '' : 'gone') + (c.on && c.val !== c.init ? ' chg' : '') },
-          c.val ? h('b.code', { class: kindOf(c.val) }, c.val) : '')),
+          c.val ? h('b.code', { class: kindOf(c.val) }, c.val) : c.ext ? h('small.pe-ext', { title: 'Tàu ngoài: ' + ((S.view.boats.find((b) => b.id === c.ext) || {}).name || '') }, '→' + (((S.view.boats.find((b) => b.id === c.ext) || {}).name || '?').match(/\d+\s*$/) || ['?'])[0].trim()) : '')),
         h('td.pe-work', null, '0'), h('td.pe-leave', null, '0'),
         h('td', null, h('input', { type: 'number', min: '0', max: '31', step: 'any', class: 'pe-paper', 'aria-label': `Công trên giấy của ${r.p.name}`, oninput: (e) => { r.paper = e.target.value; updateRow(r); updateSummary(); } })),
         h('td.pe-check')));
@@ -294,27 +289,14 @@
       }
       build();
     }
-    const boatSel = select({ id: 'peBoat', 'aria-label': 'Tàu', onchange: (e) => { st.boat = e.target.value; st.extra = new Set(); reload(); } }, boats.map((b) => [b.id, b.name]), st.boat);
+    const boatSel = select({ id: 'peBoat', 'aria-label': 'Tàu', onchange: (e) => { st.boat = e.target.value; reload(); } }, boats.map((b) => [b.id, b.name]), st.boat);
     const monthIn = h('input', { type: 'month', id: 'peMonth', 'aria-label': 'Tháng', value: st.month, onchange: (e) => { if (e.target.value) { st.month = e.target.value; reload(); } } });
 
-    /* Thêm người đang ở tàu khác (ví dụ thủy thủ trước ở tàu A, nay sang tàu B) vào bảng của tàu đang chọn. */
+    /* Nhân sự của bảng: thêm người từ tàu khác, bỏ người không còn thuộc bảng (dùng chung với Bảng công). */
     const addBox = h('div.toolbar.pe-add', { id: 'peAddBox' });
     function drawAdd() {
-      const have = new Set(rows.map((r) => r.p.id));
-      const others = C.sortPeople(S.view.crew.filter((p) => C.isBoatCrew(p) && C.isWorking(p) && p.boatId !== st.boat && !have.has(p.id)), S.view.boats);
-      const boatName = (id) => (boats.find((b) => b.id === id) || {}).name || 'chưa phân tàu';
-      const pick = select({ id: 'peAddPick', 'aria-label': 'Thêm người từ tàu khác' }, [['', 'Thêm người từ tàu khác…'], ...others.map((p) => [p.id, `${p.name} (${boatName(p.boatId)})`])], '');
-      addBox.replaceChildren(pick, button('+ Thêm vào bảng', () => {
-        if (!pick.value) return toast('Chọn người cần thêm.', 'warn');
-        st.extra.add(pick.value);
-        build();
-      }, '', { id: 'peAddBtn' }),
-      ...[...st.extra].filter((id) => rows.some((r) => r.p.id === id)).map((id) => button(`✕ ${(S.view.crew.find((p) => p.id === id) || {}).name}`, async () => {
-        const r = rows.find((x) => x.p.id === id);
-        if (r && r.cells.some((c) => c.on && c.val !== c.init) && !(await confirmBox('Bỏ khỏi bảng?', 'Người này có ô đã sửa chưa ghi. Bỏ khỏi bảng sẽ mất các thay đổi đó.', 'Bỏ khỏi bảng'))) return;
-        st.extra.delete(id);
-        build();
-      }, 'ghost', { 'data-remove': id, title: 'Bỏ người này khỏi bảng' })));
+      addBox.replaceChildren(button('👥 Thay đổi nhân sự của bảng', () => Views.attendance.sheetDialog(st.month, st.boat, build), '', { id: 'peSheet' }),
+        h('span.muted', null, 'Thêm người từ tàu khác hoặc bỏ người không còn thuộc bảng tháng này.'));
     }
 
     const help = h('p.muted.pe-help', null, 'Mẹo: chụp bảng giấy thẳng từ trên xuống, đủ sáng, giấy phẳng thì ảnh rõ hơn. Cách nhập: chọn cọ phổ biến nhất (thường NĐ), bấm "Điền các ô trống", rồi chỉ sửa các ô khác trên giấy. Hoặc chọn một "cọ" rồi bấm hoặc rê chuột lên các ô (bấm tiêu đề ngày hoặc tên để điền cả cột, cả hàng). Hoặc bấm một ô rồi gõ phím: ',

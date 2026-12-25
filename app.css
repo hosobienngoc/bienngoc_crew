@@ -577,3 +577,5 @@ table.att th.tday{background-color:#1d6fb8}
 small.block{display:block}
 
 .pe-add{margin:6px 0;flex-wrap:wrap}
+td.ext,.pe-ext{color:#7a6a6d;font-size:.78em;font-style:italic;background:#f1ecec}
+table.att td.ext{text-align:center}

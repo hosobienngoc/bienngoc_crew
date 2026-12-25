@@ -495,6 +495,48 @@
   }
 
   /* Chỉ số tra cứu để tính công nhanh cho cả tháng. */
+  /* Công của mỗi người trong tháng thuộc tàu nào.
+     - Ngày có tên trong danh sách chạy tàu đã chốt: thuộc tàu chạy ngày đó.
+     - Các ngày còn lại (tàu đỗ, nghỉ...): thuộc tàu gốc của người đó, trừ khi mọi ngày chạy tàu trong tháng đều ở tàu khác
+       (đã sang hẳn tàu đó) thì thuộc tàu khác đó. */
+  function boatPlan(index, keys, p) {
+    const tripBoat = {};
+    const count = {};
+    for (const k of keys) {
+      const t = index.trips[k];
+      const b = t && t.locked && index.assigned[k] && index.assigned[k][p.id];
+      if (b) { tripBoat[k] = b; count[b] = (count[b] || 0) + 1; }
+    }
+    let base = p.boatId;
+    const others = Object.keys(count);
+    if (others.length && !count[p.boatId]) base = others.sort((x, y) => count[y] - count[x])[0];
+    return { base, tripBoat };
+  }
+  /* Nhân sự của bảng công một tàu trong một tháng: người có ngày công thuộc tàu đó, cộng người được thêm tay, trừ người bị bỏ khỏi bảng.
+     boatOf(p, ngày) cho biết ngày đó thuộc tàu nào; ngày thuộc tàu khác hiện là "tàu ngoài" và không tính vào bảng này. */
+  function sheetOverride(data, month, boatId) {
+    const rec = (data.settings || []).find((x) => x.id === `sheet:${month}:${boatId}`);
+    return { add: (rec && rec.add) || [], remove: (rec && rec.remove) || [] };
+  }
+  function sheetPeople(data, month, boatId, keys, index) {
+    const o = sheetOverride(data, month, boatId);
+    const plans = Object.create(null);
+    const live = (p) => isWorking(p) || keys.some((k) => attendanceCode(index, k, p));
+    const natural = Object.create(null);
+    const rows = [];
+    const removed = [];
+    for (const p of data.crew) {
+      if (!isBoatCrew(p) || !live(p)) continue;
+      const plan = (plans[p.id] = boatPlan(index, keys, p));
+      const own = keys.some((k) => employedOn(p, k) && (plan.tripBoat[k] || plan.base) === boatId);
+      natural[p.id] = own;
+      if (o.remove.includes(p.id)) { if (own) removed.push(p); continue; }
+      if (own || o.add.includes(p.id)) rows.push(p);
+    }
+    const boatOf = (p, date) => (!natural[p.id] && o.add.includes(p.id) ? boatId : (plans[p.id] ? (plans[p.id].tripBoat[date] || plans[p.id].base) : p.boatId));
+    return { rows, removed, override: o, boatOf };
+  }
+
   function attendanceIndex(data) {
     const trips = indexBy(data.trips);
     const adjust = Object.create(null);
@@ -625,6 +667,12 @@
       case 'plan.max':
         upsert(data.settings, keepV(data.settings, { id: 'planmax:' + op.month, value: Number(op.value) }));
         break;
+      case 'sheet.set': {
+        const id = `sheet:${op.month}:${op.boatId}`;
+        if (!(op.add || []).length && !(op.remove || []).length) remove(data.settings, id);
+        else upsert(data.settings, keepV(data.settings, { id, month: op.month, boatId: op.boatId, add: op.add || [], remove: (op.remove || []).filter((x) => !(op.add || []).includes(x)) }));
+        break;
+      }
       case 'quota.set':
         upsert(data.settings, keepV(data.settings, { id: 'quota:' + op.month, value: Number(op.value) }));
         break;
@@ -645,6 +693,7 @@
       case 'roster.decide': return ['rosters', op.id];
       case 'adjust.set': return ['adjust', op.date + '|' + op.personId];
       case 'quota.set': return ['settings', 'quota:' + op.month];
+      case 'sheet.set': return ['settings', `sheet:${op.month}:${op.boatId}`];
       case 'plan.save': return ['plans', op.record.id];
       case 'plan.decide': return ['plans', op.id];
       case 'plan.max': return ['settings', 'planmax:' + op.month];
@@ -712,12 +761,12 @@
     return r;
   }
 
-  const BUILD = '1.31.1';
+  const BUILD = '1.33.0';
   const api = { BUILD, WORK_ATT_CODES, congOf, congText, fmtCong, attTotals, planCompare, PLAN_STATUS, PLAN_MAX_DEFAULT, planMax, isCook, planPeople, planCheck, tickets, tripTotal, matchRoster, roleFromText,
     ROLE_NAMES, REPORT_ROLES, BUILTIN_ROLES, applyRoles, DEFAULT_AREAS, AREAS, applyAreas, areaOf, isBoatCrew, parseCode, formatCode, maxCode, nextEmployeeCode, DEPARTMENTS, LEAVE_TYPES, ATT_CODES, LEAVE_ATT_CODES, STATUS, EMPLOYMENT, TRIP_DEFAULTS, P_LIMIT_DEFAULT,
     clone, pad, todayISO, addDays, monthDays, viDate, weekday, toISO, daysUntil, checkCrew, OFFBOARD, CONTRACT_TYPES, seniority, seniorityText, milestone, contractIssues, offboarding, normRole, splitRoles, qualifications, primaryRole,
     certFor, memberCert, covers, leaveOn, isWorking, employedOn, isParked, byName, byOrder, newTrip, sortMembers, indexBy, tripIssues,
-    attendanceIndex, attendanceCode, sortPeople, applyOp, opTarget,
+    attendanceIndex, sheetPeople, sheetOverride, attendanceCode, sortPeople, applyOp, opTarget,
   };
   root.Core = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

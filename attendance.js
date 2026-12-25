@@ -9,6 +9,7 @@
   let selected = new Set();
   let anchor = null;
 
+  const extLabel = (boatId) => { const b = S.view.boats.find((x) => x.id === boatId); const n = b ? (b.name.match(/\d+\s*$/) || [b.name.slice(0, 3)])[0].trim() : '?'; return '→' + n; };
   const tone = (code) => (code === 'NĐ' ? 'nd' : code === 'X' ? 'x' : code === 'P' ? 'p' : code ? 'leave' : '');
   /* Điện thoại: tên ngắn và màu của từng ký hiệu. */
   const SHORT = {
@@ -29,6 +30,40 @@
     return (w === 'Chủ nhật' || w === 'Thứ bảy' ? ' we' : '') + (k === C.todayISO() ? ' tday' : '');
   };
 
+  /* Thay đổi nhân sự của bảng công một tàu trong một tháng (dùng cho cả bảng công và bảng nhập từ giấy). */
+  function sheetDialog(month, boatId, done) {
+    const boatName = (id) => (S.view.boats.find((b) => b.id === id) || {}).name || 'chưa phân tàu';
+    const body = h('div.stack', { id: 'sheetBody' });
+    const save = (add, remove) => Store.change({ type: 'sheet.set', month, boatId, add, remove });
+    function draw() {
+      const keys = C.monthDays(month);
+      const index = C.attendanceIndex(S.view);
+      const { rows, removed, override } = C.sheetPeople(S.view, month, boatId, keys, index);
+      const taken = new Set([...rows, ...removed].map((p) => p.id));
+      const others = C.sortPeople(S.view.crew.filter((p) => C.isBoatCrew(p) && C.isWorking(p) && !taken.has(p.id)), S.view.boats);
+      const pick = select({ id: 'sheetPick', 'aria-label': 'Thêm người vào bảng' }, [['', 'Chọn người từ tàu khác…'], ...others.map((p) => [p.id, `${p.name} (${boatName(p.boatId)})`])], '');
+      const drop = (p) => save(override.add.filter((x) => x !== p.id), override.add.includes(p.id) ? override.remove : [...override.remove, p.id]);
+      const back = (p) => save(override.add, override.remove.filter((x) => x !== p.id));
+      body.replaceChildren(
+        h('p.muted', null, `Bảng công ${boatName(boatId)} tháng ${month.slice(5)}/${month.slice(0, 4)}. Chỉ đổi người hiện trong bảng của tháng này, không đổi tàu của thuyền viên và không xoá công đã chấm.`),
+        h('h3', null, `Đang trong bảng (${rows.length})`),
+        h('ul.sheet-list', null, rows.map((p) => h('li', { 'data-sheet-row': p.id },
+          h('span', null, h('strong', null, p.name), ' ', h('small', { class: 'muted' }, C.primaryRole(p) + (p.boatId !== boatId ? ' · hiện ở ' + boatName(p.boatId) : '') + (override.add.includes(p.id) ? ' · thêm tay' : ''))),
+          button('Bỏ khỏi bảng', () => drop(p).then(draw), 'ghost', { 'data-drop': p.id })))),
+        removed.length ? h('h3', null, `Đã bỏ khỏi bảng (${removed.length})`) : null,
+        removed.length ? h('ul.sheet-list', null, removed.map((p) => h('li', { 'data-sheet-removed': p.id },
+          h('span', null, p.name), button('Đưa lại', () => back(p).then(draw), '', { 'data-back': p.id })))) : null,
+        h('h3', null, 'Thêm người từ tàu khác'),
+        h('div.toolbar', null, pick, button('+ Thêm', () => {
+          if (!pick.value) return toast('Chọn người cần thêm.', 'warn');
+          const p = S.view.crew.find((x) => x.id === pick.value);
+          save(override.remove.includes(p.id) ? override.add : [...override.add, p.id], override.remove.filter((x) => x !== p.id)).then(draw);
+        }, '', { id: 'sheetAdd' })));
+    }
+    draw();
+    UI.modal('Nhân sự của bảng công', body, (close) => [button('Xong', () => { close(); if (done) done(); App.render(); }, 'primary', { id: 'sheetDone' })]);
+  }
+
   Views.attendance = function (root) {
     const data = S.view;
     const today = C.todayISO();
@@ -38,7 +73,9 @@
     const edit = App.canEdit();
     const staff = S.user.role === 'staff';
     const q = filter.q.trim().toLocaleLowerCase('vi');
-    const scope = C.sortPeople(data.crew.filter((p) =>
+    const oneBoat = filter.boat && !filter.boat.startsWith('area:') && data.boats.some((b) => b.id === filter.boat);
+    const sheet = oneBoat ? C.sheetPeople(data, filter.month, filter.boat, keys, index) : null;
+    const scope = C.sortPeople(sheet ? sheet.rows : data.crew.filter((p) =>
       inFilter(p, filter.boat) && (C.isWorking(p) || keys.some((k) => C.attendanceCode(index, k, p)))), data.boats);
     if (filter.one && !scope.some((p) => p.id === filter.one)) filter.one = '';
     const exportRoles = async () => {
@@ -78,6 +115,7 @@
       staff ? null : select({ 'data-k': 'att.boat', 'aria-label': 'Tàu', onchange: (e) => { filter.boat = e.target.value; selected.clear(); App.render(); } }, [['', 'Tất cả tàu và khu vực'], ...data.boats.map((b) => [b.id, b.name]), ...C.AREAS.filter((a) => !a.boats).map((a) => ['area:' + a.id, a.name])], filter.boat),
       select({ 'data-k': 'att.one', id: 'attPerson', 'aria-label': 'Xem theo cá nhân', onchange: (e) => view(e.target.value) }, [['', 'Tất cả nhân viên'], ...scope.map((p) => [p.id, `${p.name} · ${place(p) || 'Chưa phân tàu'}`])], filter.one),
       filter.one ? button('← Xem tất cả', () => view(''), '', { id: 'attAll' }) : h('input', { type: 'search', 'data-k': 'att.q', placeholder: 'Tìm tên…', value: filter.q, onchange: (e) => { filter.q = e.target.value; App.render(); } }),
+      edit && oneBoat && filter.mode === 'cells' ? button('👥 Nhân sự bảng công', () => sheetDialog(filter.month, filter.boat), '', { id: 'attSheet' }) : null,
       S.user.role === 'admin' && filter.mode === 'cells' ? button('Nhập từ bảng giấy', () => PaperEntry.open({ month: filter.month, boat: filter.boat }), '', { id: 'attPaper' }) : null,
       staff ? null : button('Xuất Excel', async () => {
         if (filter.mode === 'roles') return exportRoles();
@@ -102,10 +140,12 @@
     }
 
     const rows = people.map((p) => {
-      const codes = keys.map((k) => C.attendanceCode(index, k, p));
+      // Ngày thuộc tàu khác: hiện là "tàu ngoài" và không tính vào bảng của tàu đang chọn.
+      const ext = keys.map((k) => (sheet && C.employedOn(p, k) && sheet.boatOf(p, k) !== filter.boat ? sheet.boatOf(p, k) : ''));
+      const codes = keys.map((k, j) => (ext[j] ? '' : C.attendanceCode(index, k, p)));
       const tally = {};
       codes.forEach((c) => c && (tally[c] = (tally[c] || 0) + 1));
-      return { p, codes, tally, ...C.attTotals(codes) };
+      return { p, codes, ext, tally, ...C.attTotals(codes) };
     });
 
     if (filter.one && rows.length) {
@@ -164,6 +204,7 @@
           const assigned = index.assigned[k]?.[r.p.id];
           const moved = assigned && assigned !== r.p.boatId && r.codes[j] === 'NĐ';
           const on = C.employedOn(r.p, k);
+          if (r.ext[j]) return h('td', { class: 'ext' + dayClass(k), title: 'Tàu ngoài: ' + boatName(r.ext[j]) + ' (công tính ở bảng tàu đó)' }, extLabel(r.ext[j]));
           const adj = on ? index.adjust[k + '|' + r.p.id] : null;
           return h('td', {
             class: tone(r.codes[j]) + (adj ? ' adj' : '') + (moved ? ' moved' : '') + (on ? '' : ' gone') + dayClass(k),
@@ -379,8 +420,8 @@
     return h('div.calendar.colored', null,
       WEEK.map((d) => h('b', null, d)),
       Array.from({ length: leadOf(keys) }, () => h('span')),
-      keys.map((k, j) => h('button.day', { type: 'button', class: [kind(r.codes[j]), k === today ? 'today' : ''].filter(Boolean).join(' '), disabled: !edit || !C.employedOn(r.p, k), 'aria-label': `${C.viDate(k)}: ${SHORT[r.codes[j]] || 'chưa có công'}`, onclick: () => editOne(r.p, k, index) },
-        h('small', null, Number(k.slice(8))), h('strong', null, r.codes[j] || ''))));
+      keys.map((k, j) => h('button.day', { type: 'button', class: [kind(r.codes[j]), k === today ? 'today' : ''].filter(Boolean).join(' '), disabled: !edit || !C.employedOn(r.p, k) || !!(r.ext && r.ext[j]), 'aria-label': `${C.viDate(k)}: ${r.ext && r.ext[j] ? 'tàu ngoài' : SHORT[r.codes[j]] || 'chưa có công'}`, onclick: () => editOne(r.p, k, index) },
+        h('small', null, Number(k.slice(8))), h('strong', null, r.ext && r.ext[j] ? extLabel(r.ext[j]) : r.codes[j] || ''))));
   }
 
   /* Điện thoại: mỗi người một thẻ có thanh tỷ lệ và số ngày theo ký hiệu; bấm để xem lịch tháng. */
@@ -434,7 +475,8 @@
         Array.from({ length: lead }, () => h('span')),
         keys.map((k, j) => {
           const code = r.codes[j];
-          const on = C.employedOn(p, k);
+          const extB = r.ext && r.ext[j];
+          const on = C.employedOn(p, k) && !extB;
           const boat = index.assigned[k]?.[p.id];
           const adj = on ? index.adjust[k + '|' + p.id] : null;
           const leave = on ? (index.leaves[p.id] || []).find((l) => C.covers(l, k)) : null;
@@ -444,7 +486,7 @@
             !adj && leave ? leave.note || '' : '',
           ].filter(Boolean).join(' · ');
           return h('button.day', { type: 'button', class: tone(code) + (adj ? ' adj' : ''), disabled: !edit || !on, title: info || null, 'data-day': k, onclick: () => editOne(p, k, index) },
-            h('small', null, Number(k.slice(8))), h('strong', null, code || '·'), h('span.info', null, info));
+            h('small', null, Number(k.slice(8))), h('strong', null, extB ? extLabel(extB) : code || '·'), h('span.info', null, extB ? 'Tàu ngoài: ' + boatName(extB) : info));
         }))));
     if (isPhone()) {
       // Cùng bảng màu với danh sách.
@@ -465,5 +507,6 @@
     }, 'primary')]);
   }
   Views.attendance.kind = kind;
+  Views.attendance.sheetDialog = sheetDialog;
   Views.attendance.prefs = { state: filter, keys: ['boat', 'mode', 'diffOnly'] };
 })();

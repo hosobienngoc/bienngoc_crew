@@ -219,7 +219,7 @@
     const rec = (state.view[table] || []).find((x) => x.id === id);
     return rec ? rec.v || 0 : 0;
   }
-  const MERGEABLE = ['trip.save', 'crew.save', 'boat.save', 'adjust.set', 'quota.set', 'leave.save', 'plan.save', 'plan.max'];
+  const MERGEABLE = ['trip.save', 'crew.save', 'boat.save', 'adjust.set', 'sheet.set', 'quota.set', 'leave.save', 'plan.save', 'plan.max'];
 
   /* Ghi một hay nhiều thay đổi: thấy ngay trên máy, gửi đi khi có mạng. */
   async function change(ops) {

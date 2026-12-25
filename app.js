@@ -3,7 +3,7 @@
   'use strict';
   const { h, button, field, toast, modal, confirmBox } = UI;
   const C = Core;
-  const APP_BUILD = '1.31.1';
+  const APP_BUILD = '1.33.0';
 
   /* Các tệp của ứng dụng phải cùng một phiên bản. Nếu trình duyệt còn giữ tệp cũ (hoặc tải lên GitHub thiếu tệp),
      báo rõ và cho tải lại bản mới thay vì để trang lỗi khó hiểu. */
@@ -180,6 +180,7 @@
       case 'leave.save': return `Lịch nghỉ ${person(op.record.personId)} ${C.viDate(op.record.from)} – ${C.viDate(op.record.to)}`;
       case 'leave.delete': return 'Xoá lịch nghỉ ' + (leave(op.id) ? person(leave(op.id).personId) : '');
       case 'leave.decide': return (op.decision === 'approved' ? 'Duyệt' : 'Từ chối') + ' lịch nghỉ ' + (leave(op.id) ? person(leave(op.id).personId) : '');
+      case 'sheet.set': return `Nhân sự bảng công ${op.month}`;
       case 'adjust.set': return `Công ${person(op.personId)} ngày ${C.viDate(op.date)}`;
       case 'quota.set': return 'Hạn mức ngày nghỉ tháng ' + op.month;
       case 'plan.save':
