@@ -55,6 +55,7 @@
   ];
   const ATT_CODES = [
     ['HD', 'Đi làm hướng dẫn viên theo điều động của công ty'],
+    ['LV', 'Đi làm tại văn phòng, tổ dịch vụ'],
     ['X', 'Tàu đỗ nghỉ không khách'],
     ['Sc', 'Tàu đỗ nghỉ do hỏng hóc phải sửa chữa'],
     ['NĐ', 'Đi ngủ đêm'],
@@ -74,7 +75,7 @@
   ];
   const LEAVE_ATT_CODES = ['PN', 'Ô', 'RO', 'RC', 'TS', 'BU', 'P', 'KP'];
   /* Ngày công: mọi ngày đã có mã công mà không phải ngày nghỉ (kể cả tàu đỗ X, Sc, LĐ, BA). Ngày nghỉ: LEAVE_ATT_CODES. */
-  const WORK_ATT_CODES = ['NĐ', 'HD', 'TV', 'TN', 'H'];
+  const WORK_ATT_CODES = ['NĐ', 'HD', 'TV', 'TN', 'H', 'LV'];
   const sumCodes = (codes, list) => codes.filter((c) => list.includes(c)).length;
   const attTotals = (codes) => ({ work: codes.filter((c) => c && !LEAVE_ATT_CODES.includes(c)).length, leave: sumCodes(codes, LEAVE_ATT_CODES) });
   const STATUS = { pending: 'Chờ duyệt', approved: 'Đã duyệt', rejected: 'Từ chối' };
@@ -509,6 +510,7 @@
     if (adj) return adj.code;
     const leave = (index.leaves[p.id] || []).find((l) => covers(l, date));
     if (leave) return leave.type;
+    if (!isBoatCrew(p)) return ''; // văn phòng, tổ dịch vụ: không có lịch tàu, công do điều hành chấm tay
     const t = index.trips[date];
     if (!t || !t.locked) return '';
     if (index.assigned[date][p.id]) return 'NĐ';

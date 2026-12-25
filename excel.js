@@ -402,11 +402,12 @@
   function attendance(data, keys, people) {
     const index = C.attendanceIndex(data);
     const boatName = (id) => data.boats.find((b) => b.id === id)?.name || '';
-    const header = ['Họ tên', 'Tàu mặc định', 'Chức vụ', ...keys.map((k) => String(Number(k.slice(8)))), 'Tổng công', 'Tổng nghỉ', ...C.ATT_CODES.map((x) => 'Tổng ' + x[0]), 'Điều động (ngày: tàu thực tế)'];
+    const place = (p) => (C.isBoatCrew(p) ? boatName(p.boatId) : (C.areaOf(p) || {}).name || '');
+    const header = ['Họ tên', 'Tàu / khu vực', 'Chức vụ', ...keys.map((k) => String(Number(k.slice(8)))), 'Tổng công', 'Tổng nghỉ', ...C.ATT_CODES.map((x) => 'Tổng ' + x[0]), 'Điều động (ngày: tàu thực tế)'];
     const rows = (list) => [header, ...list.map((p) => {
       const codes = keys.map((k) => C.attendanceCode(index, k, p));
       return [
-        p.name, boatName(p.boatId), C.primaryRole(p), ...codes, C.attTotals(codes).work, C.attTotals(codes).leave,
+        p.name, place(p), C.primaryRole(p), ...codes, C.attTotals(codes).work, C.attTotals(codes).leave,
         ...C.ATT_CODES.map(([c]) => codes.filter((x) => x === c).length),
         keys.map((k) => {
           const actual = index.assigned[k] && index.assigned[k][p.id];
@@ -417,7 +418,8 @@
     const widths = [26, 23, 16, 7];
     return workbook([
       { name: 'Tong hop', rows: rows(people), widths },
-      ...data.boats.map((b, i) => ({ name: `Tau ${i + 1}`, rows: rows(people.filter((p) => p.boatId === b.id)), widths })),
+      ...data.boats.map((b, i) => ({ name: `Tau ${i + 1}`, rows: rows(people.filter((p) => C.isBoatCrew(p) && p.boatId === b.id)), widths })),
+      ...C.AREAS.filter((a) => !a.boats).map((a, i) => ({ name: `Khu vuc ${i + 1}`, rows: rows(people.filter((p) => !C.isBoatCrew(p) && (C.areaOf(p) || {}).id === a.id)), widths })),
     ]);
   }
 
