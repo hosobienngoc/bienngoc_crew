@@ -56,7 +56,7 @@
   const ATT_CODES = [
     ['HD', 'Đi làm hướng dẫn viên theo điều động của công ty'],
     ['X', 'Tàu đỗ nghỉ không khách (tàu) · Đi làm (văn phòng, tổ dịch vụ)'],
-    ['/', 'Làm nửa ngày (văn phòng, tổ dịch vụ)'],
+    ['/', 'Làm nửa ngày (văn phòng, tổ dịch vụ) · 1/2 công'],
     ['Sc', 'Tàu đỗ nghỉ do hỏng hóc phải sửa chữa'],
     ['NĐ', 'Đi ngủ đêm'],
     ['TV', 'Thăm vịnh trong ngày, đi Gia Luận'],
@@ -74,11 +74,15 @@
     ['PN', 'Nghỉ phép năm'],
   ];
   const LEAVE_ATT_CODES = ['PN', 'Ô', 'RO', 'RC', 'TS', 'BU', 'P', 'KP'];
-  /* Ngày công: mọi ngày đã có mã công mà không phải ngày nghỉ (kể cả tàu đỗ X, Sc, LĐ, BA). Ngày nghỉ: LEAVE_ATT_CODES. */
+  /* Cách tính công (một nơi duy nhất): mã nghỉ = 0 công; mã nửa ngày "/" = 0,5 công; mọi mã còn lại = 1 công
+     (kể cả tàu đỗ X, Sc, LĐ, BA). Mã trống (chưa có công) không tính. */
+  const HALF_DAY_CODES = ['/'];
   const WORK_ATT_CODES = ['NĐ', 'HD', 'TV', 'TN', 'H', '/'];
+  const congOf = (code) => (!code || LEAVE_ATT_CODES.includes(code) ? 0 : HALF_DAY_CODES.includes(code) ? 0.5 : 1);
+  const congText = (code) => (LEAVE_ATT_CODES.includes(code) ? 'Nghỉ, không tính công' : HALF_DAY_CODES.includes(code) ? '1/2 công (0,5)' : '1 công');
+  const fmtCong = (n) => String(n).replace('.', ',');
   const sumCodes = (codes, list) => codes.filter((c) => list.includes(c)).length;
-  /* Mã "/" (làm nửa ngày) tính 0,5 công; các mã khác không phải ngày nghỉ tính 1 công. */
-  const attTotals = (codes) => ({ work: codes.reduce((n, c) => (c && !LEAVE_ATT_CODES.includes(c) ? n + (c === '/' ? 0.5 : 1) : n), 0), leave: sumCodes(codes, LEAVE_ATT_CODES) });
+  const attTotals = (codes) => ({ work: codes.reduce((n, c) => n + congOf(c), 0), leave: sumCodes(codes, LEAVE_ATT_CODES) });
   const STATUS = { pending: 'Chờ duyệt', approved: 'Đã duyệt', rejected: 'Từ chối' };
   const EMPLOYMENT = { working: 'Đang làm việc', paused: 'Tạm nghỉ', left: 'Đã nghỉ việc' };
   const TRIP_DEFAULTS = {
@@ -698,7 +702,7 @@
     return r;
   }
 
-  const api = { WORK_ATT_CODES, attTotals, planCompare, PLAN_STATUS, PLAN_MAX_DEFAULT, planMax, isCook, planPeople, planCheck, tickets, tripTotal, matchRoster, roleFromText,
+  const api = { WORK_ATT_CODES, congOf, congText, fmtCong, attTotals, planCompare, PLAN_STATUS, PLAN_MAX_DEFAULT, planMax, isCook, planPeople, planCheck, tickets, tripTotal, matchRoster, roleFromText,
     ROLE_NAMES, REPORT_ROLES, BUILTIN_ROLES, applyRoles, DEFAULT_AREAS, AREAS, applyAreas, areaOf, isBoatCrew, parseCode, formatCode, maxCode, nextEmployeeCode, DEPARTMENTS, LEAVE_TYPES, ATT_CODES, LEAVE_ATT_CODES, STATUS, EMPLOYMENT, TRIP_DEFAULTS, P_LIMIT_DEFAULT,
     clone, pad, todayISO, addDays, monthDays, viDate, weekday, toISO, daysUntil, checkCrew, OFFBOARD, CONTRACT_TYPES, seniority, seniorityText, milestone, contractIssues, offboarding, normRole, splitRoles, qualifications, primaryRole,
     certFor, memberCert, covers, leaveOn, isWorking, employedOn, isParked, byName, byOrder, newTrip, sortMembers, indexBy, tripIssues,

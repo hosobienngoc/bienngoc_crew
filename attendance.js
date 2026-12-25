@@ -172,7 +172,7 @@
             onclick: on ? (e) => (edit ? click(i, j, e) : showDetail(i, j)) : null,
           }, r.codes[j]);
         }),
-        h('td.total.sum', { 'data-work': r.p.id }, String(r.work)), h('td.total.sum', { 'data-leave': r.p.id }, String(r.leave)),
+        h('td.total.sum', { 'data-work': r.p.id }, C.fmtCong(r.work)), h('td.total.sum', { 'data-leave': r.p.id }, String(r.leave)),
         used.map((c) => h('td.total', { class: c === 'P' && (r.tally.P || 0) > limit ? 'over' : '' }, r.tally[c] || ''))))));
 
     if (edit) {
@@ -368,7 +368,7 @@
         } }) : h('b', null, limit), h('span', null, 'ngày/người')),
       over.length ? h('ul', null, over.map((r) => h('li', null, `${r.p.name} (${place(r.p)}): ${r.tally.P} ngày, vượt ${r.tally.P - limit}`)))
         : h('p.muted', null, 'Không ai vượt hạn mức.')),
-    isPhone() ? null : h('details.card', null, h('summary', null, 'Ý nghĩa các mã công'), h('dl.legend', null, C.ATT_CODES.map(([c, n]) => [h('dt', null, c), h('dd', null, n)])))));
+    isPhone() ? null : h('details.card', null, h('summary', null, 'Ý nghĩa các mã công'), h('dl.legend', null, C.ATT_CODES.map(([c, n]) => [h('dt', null, c), h('dd', null, `${n} — ${C.congText(c)}`)])))));
   }
 
   const WEEK = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
@@ -406,7 +406,7 @@
             h('span.grow', null, h('strong', null, r.p.name), h('small', null, `${C.primaryRole(r.p)} · ${place(r.p)}`)),
             now ? h('span.today-code', null, h('small', null, 'Hôm nay'), mark(now)) : null),
           used.length ? bar : null,
-          h('span.sum-line', { 'data-sum': r.p.id }, h('b', null, `Công ${r.work}`), h('b', null, `Nghỉ ${r.leave}`)),
+          h('span.sum-line', { 'data-sum': r.p.id }, h('b', null, `Công ${C.fmtCong(r.work)}`), h('b', null, `Nghỉ ${r.leave}`)),
           h('span.chips', null, used.length
             ? used.map((c) => h('span.chip', { class: c === 'P' && r.tally.P > limit ? 'over' : '' }, mark(c), h('span', null, SHORT[c] || c), h('em', null, r.tally[c])))
             : h('small', null, 'Chưa có công')),
@@ -424,7 +424,7 @@
     const used = C.ATT_CODES.map((c) => c[0]).filter((c) => r.tally[c]);
     root.append(h('section.card.one', { 'data-one': p.id },
       h('div.card-head', null, h('h2', null, p.name), h('span.muted', null, `${C.primaryRole(p)} · ${place(p) || 'Chưa phân tàu'}`)),
-      h('div.sum-line.big', { 'data-sum': p.id }, h('b', null, `Tổng công: ${r.work} ngày`), h('b', null, `Tổng nghỉ: ${r.leave} ngày`)),
+      h('div.sum-line.big', { 'data-sum': p.id }, h('b', null, `Tổng công: ${C.fmtCong(r.work)} ngày`), h('b', null, `Tổng nghỉ: ${r.leave} ngày`)),
       h('div.tallies', null,
         used.length ? used.map((c) => h('span.tally', { class: c === 'P' && r.tally.P > limit ? 'leave over' : tone(c) }, h('b', null, r.tally[c]), h('span', null, `${c} – ${names[c] || c}`)))
           : h('p.muted', null, 'Chưa có công trong tháng này.')),

@@ -159,7 +159,7 @@
       const t = rowTotals(r);
       const el = gridBox.querySelector(`[data-row="${CSS.escape(r.p.id)}"]`);
       if (!el) return;
-      el.querySelector('.pe-work').textContent = String(t.work);
+      el.querySelector('.pe-work').textContent = C.fmtCong(t.work);
       el.querySelector('.pe-leave').textContent = String(t.leave);
       const chk = el.querySelector('.pe-check');
       const typed = r.paper === '' ? null : Number(r.paper);
