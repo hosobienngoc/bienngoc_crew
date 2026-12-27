@@ -583,3 +583,30 @@ table.att td.ext{text-align:center}
 .pe-brush .code.unk{background:#e7e2e3;color:#6b6063}
 .sheet-btns{display:inline-flex;gap:4px;flex-wrap:wrap}
 .sheet-list li{display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap}
+
+/* Nhập công từ giấy: bố cục một màn hình. Ảnh ở trên (kéo thanh ngăn để đổi chiều cao), cọ ngay trên bảng, bảng chiếm phần còn lại và cuộn riêng. */
+.modal.wide:has(.paper-entry){max-width:none;width:98vw;height:96vh;max-height:96vh}
+.modal:has(.paper-entry) .modal-body{flex:1;min-height:0;overflow:hidden;display:flex;flex-direction:column;padding:6px 12px}
+.modal:has(.paper-entry) .modal-head h2{font-size:17px}
+.paper-entry{display:flex;flex-direction:column;flex:1;min-height:0;gap:6px}
+.pe-head{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center}
+.pe-head label{display:inline-flex;align-items:center;gap:6px}
+.pe-head .pe-summary{flex:1;min-width:120px;margin:0;font-size:14px}
+.pe-head .pe-add{margin:0;padding:0}
+.pe-photo{flex:none;display:flex;flex-direction:column}
+.pe-photo .pe-photobar{margin-bottom:4px}
+.pe-stage{flex:none}
+.pe-stage.empty{height:auto}
+.pe-stage.empty .pe-empty{padding:10px;margin:0;text-align:left}
+.pe-split{flex:none;height:12px;cursor:row-resize;touch-action:none;display:flex;align-items:center;justify-content:center}
+.pe-split::before{content:"";width:64px;height:4px;border-radius:2px;background:#cdbfc2}
+.pe-split:hover::before{background:var(--brand,#8a1c2e)}
+.pe-tools{flex:none;display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;margin:0;padding:4px 0;border-top:1px solid var(--line)}
+.paper-entry .pe-grid{flex:1;min-height:140px;max-height:none;overflow:auto}
+.pe-helpbox{position:relative}
+.pe-helpbox summary{cursor:pointer;color:var(--brand,#8a1c2e);font-size:14px}
+.pe-helpbox .pe-help{position:absolute;right:0;top:26px;z-index:30;width:min(560px,90vw);background:#fff;border:1px solid var(--line);border-radius:10px;padding:10px 12px;box-shadow:0 8px 24px rgba(0,0,0,.18);margin:0}
+.pe-table tbody tr:hover td,.pe-table tbody tr:hover th.pe-name{background-color:#fff6df}
+.pe-table th.pe-day.hot{background-color:#ffe2a8}
+.pe-table tbody tr:hover td.pe-cell.gone{background:repeating-linear-gradient(45deg,#f1eeee,#f1eeee 4px,#fff 4px,#fff 8px)}
+.pe-helpbox{margin-left:auto}

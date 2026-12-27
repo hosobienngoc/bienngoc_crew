@@ -33,7 +33,8 @@
   /* Phím tắt khi đang chọn một ô. */
   const KEYS = { n: 'NĐ', v: 'TV', x: 'X', s: 'Sc', l: 'LĐ', b: 'BA', h: 'H', k: 'KP', t: 'TS', p: 'P', o: 'Ô', r: 'RC', e: 'RO', g: 'TN', d: 'HD', a: 'PN', u: 'BU', '-': '-' };
   const DOW = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
-  const HEIGHTS = [22, 32, 44, 58];
+  const photoMax = () => Math.max(120, Math.round(window.innerHeight * 0.7));
+  const photoDefault = () => Math.round(window.innerHeight * 0.3);
 
   const UNK = '-'; // không xác định: chỉ để đánh dấu khi đối chiếu, không ghi vào hệ thống và không tính công
   const kindOf = (code) => (code === UNK ? 'unk' : Views.attendance && Views.attendance.kind ? Views.attendance.kind(code) : '');
@@ -41,7 +42,7 @@
 
   function open(opts) {
     if (!S.user || S.user.role !== 'admin') return;
-    const st = { month: (opts && opts.month) || C.todayISO().slice(0, 7), boat: (opts && opts.boat) || '', brush: '', zoom: 1, rot: 0, hIdx: 1 };
+    const st = { month: (opts && opts.month) || C.todayISO().slice(0, 7), boat: (opts && opts.boat) || '', brush: '', zoom: 1, rot: 0, photoH: 0, photoHidden: false };
     let rows = [];
     let cells = new Map();
     let focusId = '';
@@ -55,12 +56,33 @@
     const img = h('img', { alt: 'Bảng chấm công giấy', draggable: false });
     img.hidden = true;
     const stage = h('div.pe-stage', { id: 'peStage' }, h('p.muted.pe-empty', { id: 'peEmpty' }, 'Chọn ảnh bảng chấm công giấy để đối chiếu. Ảnh chỉ xem trên máy này, không lưu lên hệ thống.'), img);
+    const photoBox = h('div.pe-photo', { id: 'pePhoto' });
     const applyStage = () => {
-      stage.style.height = `${HEIGHTS[st.hIdx]}vh`;
+      const has = !!source;
+      if (!st.photoH) st.photoH = photoDefault();
+      st.photoH = Math.min(photoMax(), Math.max(90, st.photoH));
+      stage.style.height = has ? `${st.photoH}px` : '';
+      stage.classList.toggle('empty', !has);
+      split.hidden = !has;
       img.style.width = `${Math.round(st.zoom * 100)}%`;
-      // Ảnh và bảng cùng nằm gọn trong màn hình: bảng cuộn riêng bên dưới ảnh, hàng ngày tháng luôn thấy.
-      gridBox.style.maxHeight = `max(200px, calc(${100 - HEIGHTS[st.hIdx]}vh - 330px))`;
+      photoBox.hidden = st.photoHidden && has;
+      hideBtn.textContent = st.photoHidden ? '👁 Hiện ảnh' : '🙈 Ẩn ảnh';
+      hideBtn.hidden = !has;
     };
+    /* Kéo thanh ngăn giữa ảnh và bảng để đổi chiều cao ảnh. */
+    const split = h('div.pe-split', { id: 'peSplit', role: 'separator', 'aria-label': 'Kéo lên xuống để đổi chiều cao ảnh', title: 'Kéo lên xuống để đổi chiều cao ảnh' });
+    split.addEventListener('pointerdown', (e) => {
+      split.setPointerCapture(e.pointerId);
+      const y0 = e.clientY;
+      const h0 = st.photoH;
+      const move = (ev) => { st.photoH = h0 + (ev.clientY - y0); applyStage(); };
+      const up = () => { split.removeEventListener('pointermove', move); split.removeEventListener('pointerup', up); split.removeEventListener('pointercancel', up); };
+      split.addEventListener('pointermove', move);
+      split.addEventListener('pointerup', up);
+      split.addEventListener('pointercancel', up);
+      e.preventDefault();
+    });
+    const hideBtn = button('🙈 Ẩn ảnh', () => { st.photoHidden = !st.photoHidden; applyStage(); }, 'ghost', { id: 'peHide' });
     const fileInput = h('input', { type: 'file', accept: UI.IMAGE_ACCEPT, hidden: true, id: 'peFile', onchange: async (e) => {
       const f = e.target.files[0];
       e.target.value = '';
@@ -116,9 +138,8 @@
       button('Vừa khung', () => { st.zoom = 1; applyStage(); }),
       button('+', () => { st.zoom = Math.min(5, st.zoom * 1.25); applyStage(); }, '', { 'aria-label': 'Phóng to' }),
       button('⟲', () => rotate(-1), '', { 'aria-label': 'Xoay trái', id: 'peRotL' }),
-      button('⟳', () => rotate(1), '', { 'aria-label': 'Xoay phải', id: 'peRotR' }),
-      button('Ảnh thấp hơn', () => { st.hIdx = Math.max(0, st.hIdx - 1); applyStage(); }, 'ghost'),
-      button('Ảnh cao hơn', () => { st.hIdx = Math.min(HEIGHTS.length - 1, st.hIdx + 1); applyStage(); }, 'ghost'));
+      button('⟳', () => rotate(1), '', { 'aria-label': 'Xoay phải', id: 'peRotR' }));
+    photoBox.append(photoBar, stage, split);
 
     /* ---------- bảng ---------- */
     const brushBar = h('div.pe-brushes', { id: 'peBrushes' });
@@ -268,7 +289,7 @@
       const head = h('tr', null, h('th.pe-name', null, 'Họ và tên'),
         keys.map((k) => {
           const d = new Date(k + 'T00:00:00Z');
-          return h('th.pe-day', { class: [0, 6].includes(d.getUTCDay()) ? 'we' : '', title: 'Có cọ đang chọn: bấm để điền cả cột', onclick: () => {
+          return h('th.pe-day', { 'data-day': k, class: [0, 6].includes(d.getUTCDay()) ? 'we' : '', title: 'Có cọ đang chọn: bấm để điền cả cột', onclick: () => {
             if (!st.brush) return;
             batch(() => rows.forEach((r) => setVal(`${k}|${r.p.id}`, st.brush)));
           } }, h('span', null, String(Number(k.slice(8)))), h('small', null, DOW[d.getUTCDay()]));
@@ -285,6 +306,15 @@
         h('td', null, h('input', { type: 'number', min: '0', max: '31', step: 'any', class: 'pe-paper', 'aria-label': `Công trên giấy của ${r.p.name}`, value: r.paper, oninput: (e) => { r.paper = e.target.value; updateRow(r); updateSummary(); } })),
         h('td.pe-check')));
       const table = h('table.pe-table', { id: 'peTable' }, h('thead', null, head), h('tbody', null, body));
+      // Rê chuột: tô sáng hàng (CSS) và ngày của cột đang trỏ tới, để dò với ảnh giấy.
+      let hotDay = null;
+      table.addEventListener('pointerover', (e) => {
+        const td = e.target.closest && e.target.closest('td[data-cell]');
+        const day = td ? td.dataset.cell.split('|')[0] : '';
+        if (hotDay) hotDay.classList.remove('hot');
+        hotDay = day ? table.querySelector(`th.pe-day[data-day="${day}"]`) : null;
+        if (hotDay) hotDay.classList.add('hot');
+      });
       table.addEventListener('pointerdown', (e) => {
         const td = e.target.closest('td[data-cell]');
         if (!td) return;
@@ -353,21 +383,20 @@
     /* Nhân sự của bảng: thêm người từ tàu khác, bỏ người không còn thuộc bảng (dùng chung với Bảng công). */
     const addBox = h('div.toolbar.pe-add', { id: 'peAddBox' });
     function drawAdd() {
-      addBox.replaceChildren(button('👥 Thay đổi nhân sự của bảng', () => Views.attendance.sheetDialog(st.month, st.boat, build), '', { id: 'peSheet' }),
-        h('span.muted', null, 'Thêm người từ tàu khác, bỏ người không còn thuộc bảng, hoặc đổi vị trí (▲▼) trong tháng này.'));
+      addBox.replaceChildren(button('👥 Nhân sự bảng', () => Views.attendance.sheetDialog(st.month, st.boat, build), '', { id: 'peSheet', title: 'Thêm người từ tàu khác, bỏ người không còn thuộc bảng, hoặc đổi vị trí (▲▼) trong tháng này' }));
     }
 
     const help = h('p.muted.pe-help', null, 'Mẹo: chụp bảng giấy thẳng từ trên xuống, đủ sáng, giấy phẳng thì ảnh rõ hơn. Cách nhập: chọn cọ phổ biến nhất (thường NĐ), bấm "Điền các ô trống", rồi chỉ sửa các ô khác trên giấy. Hoặc chọn một "cọ" rồi bấm hoặc rê chuột lên các ô (bấm tiêu đề ngày hoặc tên để điền cả cột, cả hàng). Hoặc bấm một ô rồi gõ phím: ',
       h('b', null, 'N'), '=NĐ · ', h('b', null, 'V'), '=V1/2 · ', h('b', null, 'X'), ' · ', h('b', null, 'S'), '=SC · ', h('b', null, 'L'), '=LĐ · ', h('b', null, 'B'), '=BA · ', h('b', null, 'H'), ' · ',
       h('b', null, 'K'), '=KP · ', h('b', null, 'T'), '=TS · ', h('b', null, 'P'), ' · ', h('b', null, 'O'), '=Ô · ', h('b', null, 'R'), ' · ', h('b', null, 'E'), '=RO · ', h('b', null, 'G'), '=TN (tàu ngoài) · ', h('b', null, 'D'), '=HD · ', h('b', null, 'A'), '=PN · ', h('b', null, 'U'), '=BU · ', h('b', null, '-'), '=không xác định · Delete=tự tính. Nhập "Công trên giấy" để hệ thống báo ô nào đếm lệch.');
 
+    const helpBox = h('details.pe-helpbox', null, h('summary', null, 'ⓘ Cách dùng'), help);
     const body = h('div.paper-entry', null,
-      h('div.pe-top', null,
-        h('div.toolbar', null, h('label', null, 'Tàu ', boatSel), h('label', null, 'Tháng ', monthIn)),
-        photoBar, stage),
-      h('div.pe-tools', null, brushBar, fillEmpty, undoBtn, redoBtn, summary),
-      addBox,
-      gridBox, help);
+      h('div.pe-head', null,
+        h('label', null, 'Tàu ', boatSel), h('label', null, 'Tháng ', monthIn), addBox, undoBtn, redoBtn, hideBtn, summary, helpBox),
+      photoBox,
+      h('div.pe-tools', null, brushBar, fillEmpty),
+      gridBox);
     drawBrushes();
     applyStage();
 
