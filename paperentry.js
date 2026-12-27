@@ -123,7 +123,7 @@
     const fillEmpty = button('Điền các ô trống bằng cọ đang chọn', () => {
       if (!st.brush || st.brush === 'AUTO') return toast('Chọn một cọ (ví dụ NĐ) trước.', 'warn');
       let n = 0;
-      cells.forEach((c) => { if (c.on && !c.val) { setVal(c.id, st.brush); n++; } });
+      batch(() => cells.forEach((c) => { if (c.on && !c.val) { setVal(c.id, st.brush); n++; } }));
       toast(n ? `Đã điền ${n} ô trống. Bây giờ chỉ cần sửa các ô khác trên giấy.` : 'Không còn ô trống.', n ? 'ok' : 'warn');
     }, '', { id: 'peFillEmpty' });
     const gridBox = h('div.scroll-x.pe-grid', { id: 'peGrid' });
@@ -146,9 +146,11 @@
       const auto = Object.assign({}, index, { adjust: Object.create(null) });
       const keys = C.monthDays(st.month);
       const sheet = C.sheetPeople(S.view, st.month, st.boat, keys, index);
-      const people = C.sortPeople(sheet.rows, S.view.boats);
+      const people = sheet.rows;
+      const keepVal = new Map([...cells].map(([id, c]) => [id, c.val]));
+      const keepPaper = new Map(rows.map((r) => [r.p.id, r.paper]));
       rows = people.map((p) => ({
-        p, paper: '',
+        p, paper: keepPaper.get(p.id) || '',
         cells: keys.map((date) => {
           const own = sheet.boatOf(p, date) === st.boat;
           const on = C.employedOn(p, date) && own;
@@ -157,7 +159,8 @@
         }),
       }));
       cells = new Map();
-      rows.forEach((r) => r.cells.forEach((c) => cells.set(c.id, c)));
+      rows.forEach((r) => r.cells.forEach((c) => { if (c.on && keepVal.has(c.id)) c.val = keepVal.get(c.id); cells.set(c.id, c); }));
+      history = []; redoStack = []; pending = []; updateUndo();
       drawGrid(keys, index);
       drawAdd();
     }
@@ -190,16 +193,61 @@
       td.replaceChildren(c.val ? h('b.code', { class: kindOf(c.val) }, c.val) : '');
       td.classList.toggle('chg', isChg(c));
     }
-    function setVal(id, code) {
-      const c = cells.get(id);
-      if (!c || !c.on) return;
-      const v = code === 'AUTO' ? c.auto : code;
-      if (c.val === v) return;
+    /* Lịch sử thao tác để quay lại / làm lại. Một lần tô, điền cả cột, cả hàng hay điền ô trống là một bước. */
+    let history = [];
+    let redoStack = [];
+    let pending = [];
+    let hold = false;
+    const commit = () => {
+      if (pending.length) { history.push(pending); redoStack = []; if (history.length > 200) history.shift(); }
+      pending = [];
+      updateUndo();
+    };
+    const batch = (fn) => { hold = true; try { fn(); } finally { hold = false; commit(); } };
+    function applyVal(c, v) {
       c.val = v;
       paintCell(c);
       updateRow(rows.find((r) => r.p.id === c.p.id));
       updateSummary();
     }
+    function setVal(id, code) {
+      const c = cells.get(id);
+      if (!c || !c.on) return;
+      const v = code === 'AUTO' ? c.auto : code;
+      if (c.val === v) return;
+      pending.push({ id, from: c.val, to: v });
+      applyVal(c, v);
+      if (!hold && !painting) commit();
+    }
+    function undo() {
+      const step = history.pop();
+      if (!step) return;
+      for (let i = step.length - 1; i >= 0; i--) { const c = cells.get(step[i].id); if (c) applyVal(c, step[i].from); }
+      redoStack.push(step);
+      updateUndo();
+    }
+    function redo() {
+      const step = redoStack.pop();
+      if (!step) return;
+      for (const x of step) { const c = cells.get(x.id); if (c) applyVal(c, x.to); }
+      history.push(step);
+      updateUndo();
+    }
+    const undoBtn = button('↶ Quay lại', undo, '', { id: 'peUndo', title: 'Quay lại thao tác vừa làm (Ctrl+Z)', disabled: true });
+    const redoBtn = button('↷ Làm lại', redo, '', { id: 'peRedo', title: 'Làm lại thao tác vừa quay lại (Ctrl+Shift+Z)', disabled: true });
+    function updateUndo() {
+      undoBtn.disabled = !history.length;
+      redoBtn.disabled = !redoStack.length;
+      undoBtn.textContent = history.length ? `↶ Quay lại (${history.length})` : '↶ Quay lại';
+    }
+    const onKey = (e) => {
+      if (!(e.ctrlKey || e.metaKey) || String(e.key).toLowerCase() !== 'z') return;
+      if (e.target && e.target.closest && e.target.closest('input, select, textarea')) return;
+      if (!document.getElementById('peTable')) return;
+      e.preventDefault();
+      if (e.shiftKey) redo(); else undo();
+    };
+    document.addEventListener('keydown', onKey);
     const brushCode = () => st.brush;
     const focusCell = (id) => {
       focusId = id;
@@ -218,19 +266,19 @@
           const d = new Date(k + 'T00:00:00Z');
           return h('th.pe-day', { class: [0, 6].includes(d.getUTCDay()) ? 'we' : '', title: 'Có cọ đang chọn: bấm để điền cả cột', onclick: () => {
             if (!st.brush) return;
-            rows.forEach((r) => setVal(`${k}|${r.p.id}`, st.brush));
+            batch(() => rows.forEach((r) => setVal(`${k}|${r.p.id}`, st.brush)));
           } }, h('span', null, String(Number(k.slice(8)))), h('small', null, DOW[d.getUTCDay()]));
         }),
         h('th', null, 'Công'), h('th', null, 'Nghỉ'), h('th', null, 'Công trên giấy'), h('th', null, 'Đối chiếu'));
       const body = rows.map((r) => h('tr', { 'data-row': r.p.id },
         h('th.pe-name', { title: 'Có cọ đang chọn: bấm để điền cả hàng', onclick: () => {
           if (!st.brush) return;
-          r.cells.forEach((c) => setVal(c.id, st.brush));
+          batch(() => r.cells.forEach((c) => setVal(c.id, st.brush)));
         } }, r.p.name, h('small', null, C.primaryRole(r.p) + (r.p.boatId !== st.boat ? ' · hiện ở ' + ((S.view.boats.find((b) => b.id === r.p.boatId) || {}).name || 'tàu khác') : ''))),
         r.cells.map((c) => h('td.pe-cell', { 'data-cell': c.id, tabindex: c.on ? (c.id === focusId ? 0 : -1) : null, class: (c.on ? '' : 'gone') + (isChg(c) ? ' chg' : '') },
           c.val ? h('b.code', { class: kindOf(c.val) }, c.val) : c.ext ? h('small.pe-ext', { title: 'Tàu ngoài: ' + ((S.view.boats.find((b) => b.id === c.ext) || {}).name || '') }, '→' + (((S.view.boats.find((b) => b.id === c.ext) || {}).name || '?').match(/\d+\s*$/) || ['?'])[0].trim()) : '')),
         h('td.pe-work', null, '0'), h('td.pe-leave', null, '0'),
-        h('td', null, h('input', { type: 'number', min: '0', max: '31', step: 'any', class: 'pe-paper', 'aria-label': `Công trên giấy của ${r.p.name}`, oninput: (e) => { r.paper = e.target.value; updateRow(r); updateSummary(); } })),
+        h('td', null, h('input', { type: 'number', min: '0', max: '31', step: 'any', class: 'pe-paper', 'aria-label': `Công trên giấy của ${r.p.name}`, value: r.paper, oninput: (e) => { r.paper = e.target.value; updateRow(r); updateSummary(); } })),
         h('td.pe-check')));
       const table = h('table.pe-table', { id: 'peTable' }, h('thead', null, head), h('tbody', null, body));
       table.addEventListener('pointerdown', (e) => {
@@ -283,7 +331,7 @@
       rows.forEach(updateRow);
       updateSummary();
     }
-    const stopPaint = () => { painting = false; };
+    const stopPaint = () => { if (painting) { painting = false; commit(); } };
     document.addEventListener('pointerup', stopPaint);
     document.addEventListener('pointercancel', stopPaint);
 
@@ -302,7 +350,7 @@
     const addBox = h('div.toolbar.pe-add', { id: 'peAddBox' });
     function drawAdd() {
       addBox.replaceChildren(button('👥 Thay đổi nhân sự của bảng', () => Views.attendance.sheetDialog(st.month, st.boat, build), '', { id: 'peSheet' }),
-        h('span.muted', null, 'Thêm người từ tàu khác hoặc bỏ người không còn thuộc bảng tháng này.'));
+        h('span.muted', null, 'Thêm người từ tàu khác, bỏ người không còn thuộc bảng, hoặc đổi vị trí (▲▼) trong tháng này.'));
     }
 
     const help = h('p.muted.pe-help', null, 'Mẹo: chụp bảng giấy thẳng từ trên xuống, đủ sáng, giấy phẳng thì ảnh rõ hơn. Cách nhập: chọn cọ phổ biến nhất (thường NĐ), bấm "Điền các ô trống", rồi chỉ sửa các ô khác trên giấy. Hoặc chọn một "cọ" rồi bấm hoặc rê chuột lên các ô (bấm tiêu đề ngày hoặc tên để điền cả cột, cả hàng). Hoặc bấm một ô rồi gõ phím: ',
@@ -313,7 +361,7 @@
       h('div.pe-top', null,
         h('div.toolbar', null, h('label', null, 'Tàu ', boatSel), h('label', null, 'Tháng ', monthIn)),
         photoBar, stage),
-      h('div.pe-tools', null, brushBar, fillEmpty, summary),
+      h('div.pe-tools', null, brushBar, fillEmpty, undoBtn, redoBtn, summary),
       addBox,
       gridBox, help);
     drawBrushes();
@@ -325,6 +373,7 @@
         if (changed && !(await confirmBox('Đóng không lưu?', 'Các ô đã sửa chưa được ghi vào hệ thống.', 'Đóng, bỏ thay đổi'))) return;
         document.removeEventListener('pointerup', stopPaint);
         document.removeEventListener('pointercancel', stopPaint);
+        document.removeEventListener('keydown', onKey);
         close();
       }),
       button('Ghi vào bảng công', async () => {
@@ -351,6 +400,7 @@
         if (!(await confirmBox('Ghi vào bảng công', `Ghi ${ops.length} ô công của ${boat}, tháng ${st.month.slice(5)}/${st.month.slice(0, 4)}? Các ô này sẽ hiện là "sửa tay" trong Bảng công; bấm "Tự tính lại" ở ô đó để trả về tự tính.${blocked ? ` ${blocked} ô nghỉ sẽ bị bỏ qua vì người đó đang có tên trong danh sách chạy tàu.` : ''}${unknown ? ` ${unknown} ô đánh dấu không xác định (-) được giữ nguyên.` : ''}`, 'Ghi'))) return;
         document.removeEventListener('pointerup', stopPaint);
         document.removeEventListener('pointercancel', stopPaint);
+        document.removeEventListener('keydown', onKey);
         close();
         await Store.change(ops);
         toast(`Đã ghi ${ops.length} ô công.`, 'ok');

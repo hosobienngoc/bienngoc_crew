@@ -516,7 +516,7 @@
      boatOf(p, ngày) cho biết ngày đó thuộc tàu nào; ngày thuộc tàu khác hiện là "tàu ngoài" và không tính vào bảng này. */
   function sheetOverride(data, month, boatId) {
     const rec = (data.settings || []).find((x) => x.id === `sheet:${month}:${boatId}`);
-    return { add: (rec && rec.add) || [], remove: (rec && rec.remove) || [] };
+    return { add: (rec && rec.add) || [], remove: (rec && rec.remove) || [], order: (rec && rec.order) || [] };
   }
   function sheetPeople(data, month, boatId, keys, index) {
     const o = sheetOverride(data, month, boatId);
@@ -533,6 +533,13 @@
       if (o.remove.includes(p.id)) { if (own) removed.push(p); continue; }
       if (own || o.add.includes(p.id)) rows.push(p);
     }
+    // Thứ tự mặc định (tàu, chức vụ, tên); người đã được sắp xếp tay thì theo thứ tự đã lưu, người mới thêm xếp sau cùng.
+    const sorted = sortPeople(rows, data.boats);
+    if (o.order.length) {
+      const pos = (p) => { const i = o.order.indexOf(p.id); return i < 0 ? 1e6 : i; };
+      sorted.sort((a, b) => pos(a) - pos(b));
+    }
+    rows.splice(0, rows.length, ...sorted);
     const boatOf = (p, date) => (!natural[p.id] && o.add.includes(p.id) ? boatId : (plans[p.id] ? (plans[p.id].tripBoat[date] || plans[p.id].base) : p.boatId));
     return { rows, removed, override: o, boatOf };
   }
@@ -669,8 +676,8 @@
         break;
       case 'sheet.set': {
         const id = `sheet:${op.month}:${op.boatId}`;
-        if (!(op.add || []).length && !(op.remove || []).length) remove(data.settings, id);
-        else upsert(data.settings, keepV(data.settings, { id, month: op.month, boatId: op.boatId, add: op.add || [], remove: (op.remove || []).filter((x) => !(op.add || []).includes(x)) }));
+        if (!(op.add || []).length && !(op.remove || []).length && !(op.order || []).length) remove(data.settings, id);
+        else upsert(data.settings, keepV(data.settings, { id, month: op.month, boatId: op.boatId, add: op.add || [], remove: (op.remove || []).filter((x) => !(op.add || []).includes(x)), order: op.order || [] }));
         break;
       }
       case 'quota.set':
@@ -761,7 +768,7 @@
     return r;
   }
 
-  const BUILD = '1.33.1';
+  const BUILD = '1.34.0';
   const api = { BUILD, WORK_ATT_CODES, congOf, congText, fmtCong, attTotals, planCompare, PLAN_STATUS, PLAN_MAX_DEFAULT, planMax, isCook, planPeople, planCheck, tickets, tripTotal, matchRoster, roleFromText,
     ROLE_NAMES, REPORT_ROLES, BUILTIN_ROLES, applyRoles, DEFAULT_AREAS, AREAS, applyAreas, areaOf, isBoatCrew, parseCode, formatCode, maxCode, nextEmployeeCode, DEPARTMENTS, LEAVE_TYPES, ATT_CODES, LEAVE_ATT_CODES, STATUS, EMPLOYMENT, TRIP_DEFAULTS, P_LIMIT_DEFAULT,
     clone, pad, todayISO, addDays, monthDays, viDate, weekday, toISO, daysUntil, checkCrew, OFFBOARD, CONTRACT_TYPES, seniority, seniorityText, milestone, contractIssues, offboarding, normRole, splitRoles, qualifications, primaryRole,

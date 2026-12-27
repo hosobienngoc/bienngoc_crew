@@ -7,6 +7,7 @@
   const filter = { month: '', boat: '', q: '', person: '', one: '', mode: 'cells', diffOnly: true };
   let openRole = '';
   let selected = new Set();
+  let lastEdit = null; // lần sửa công gần nhất, để hoàn tác
   let anchor = null;
 
   const extLabel = (boatId) => { const b = S.view.boats.find((x) => x.id === boatId); const n = b ? (b.name.match(/\d+\s*$/) || [b.name.slice(0, 3)])[0].trim() : '?'; return '→' + n; };
@@ -34,7 +35,7 @@
   function sheetDialog(month, boatId, done) {
     const boatName = (id) => (S.view.boats.find((b) => b.id === id) || {}).name || 'chưa phân tàu';
     const body = h('div.stack', { id: 'sheetBody' });
-    const save = (add, remove) => Store.change({ type: 'sheet.set', month, boatId, add, remove });
+    const save = (add, remove, order) => Store.change({ type: 'sheet.set', month, boatId, add, remove, order });
     function draw() {
       const keys = C.monthDays(month);
       const index = C.attendanceIndex(S.view);
@@ -42,14 +43,25 @@
       const taken = new Set([...rows, ...removed].map((p) => p.id));
       const others = C.sortPeople(S.view.crew.filter((p) => C.isBoatCrew(p) && C.isWorking(p) && !taken.has(p.id)), S.view.boats);
       const pick = select({ id: 'sheetPick', 'aria-label': 'Thêm người vào bảng' }, [['', 'Chọn người từ tàu khác…'], ...others.map((p) => [p.id, `${p.name} (${boatName(p.boatId)})`])], '');
-      const drop = (p) => save(override.add.filter((x) => x !== p.id), override.add.includes(p.id) ? override.remove : [...override.remove, p.id]);
-      const back = (p) => save(override.add, override.remove.filter((x) => x !== p.id));
+      const drop = (p) => save(override.add.filter((x) => x !== p.id), override.add.includes(p.id) ? override.remove : [...override.remove, p.id], override.order.filter((x) => x !== p.id));
+      const move = (i, d) => {
+        const ids = rows.map((x) => x.id);
+        const j = i + d;
+        if (j < 0 || j >= ids.length) return Promise.resolve();
+        [ids[i], ids[j]] = [ids[j], ids[i]];
+        return save(override.add, override.remove, ids);
+      };
+      const back = (p) => save(override.add, override.remove.filter((x) => x !== p.id), override.order);
       body.replaceChildren(
-        h('p.muted', null, `Bảng công ${boatName(boatId)} tháng ${month.slice(5)}/${month.slice(0, 4)}. Chỉ đổi người hiện trong bảng của tháng này, không đổi tàu của thuyền viên và không xoá công đã chấm.`),
+        h('p.muted', null, `Bảng công ${boatName(boatId)} tháng ${month.slice(5)}/${month.slice(0, 4)}. Chỉ đổi người hiện trong bảng và thứ tự (▲▼) của tháng này, không đổi tàu của thuyền viên và không xoá công đã chấm.`),
         h('h3', null, `Đang trong bảng (${rows.length})`),
-        h('ul.sheet-list', null, rows.map((p) => h('li', { 'data-sheet-row': p.id },
+        h('ul.sheet-list', null, rows.map((p, i) => h('li', { 'data-sheet-row': p.id },
           h('span', null, h('strong', null, p.name), ' ', h('small', { class: 'muted' }, C.primaryRole(p) + (p.boatId !== boatId ? ' · hiện ở ' + boatName(p.boatId) : '') + (override.add.includes(p.id) ? ' · thêm tay' : ''))),
-          button('Bỏ khỏi bảng', () => drop(p).then(draw), 'ghost', { 'data-drop': p.id })))),
+          h('span.sheet-btns', null,
+            button('▲', () => move(i, -1).then(draw), 'ghost', { 'data-up': p.id, 'aria-label': 'Lên', disabled: i === 0 }),
+            button('▼', () => move(i, 1).then(draw), 'ghost', { 'data-down': p.id, 'aria-label': 'Xuống', disabled: i === rows.length - 1 }),
+            button('Bỏ khỏi bảng', () => drop(p).then(draw), 'ghost', { 'data-drop': p.id }))))),
+        override.order.length ? button('Trả về thứ tự mặc định', () => save(override.add, override.remove, []).then(draw), 'ghost', { id: 'sheetResetOrder' }) : null,
         removed.length ? h('h3', null, `Đã bỏ khỏi bảng (${removed.length})`) : null,
         removed.length ? h('ul.sheet-list', null, removed.map((p) => h('li', { 'data-sheet-removed': p.id },
           h('span', null, p.name), button('Đưa lại', () => back(p).then(draw), '', { 'data-back': p.id })))) : null,
@@ -57,7 +69,7 @@
         h('div.toolbar', null, pick, button('+ Thêm', () => {
           if (!pick.value) return toast('Chọn người cần thêm.', 'warn');
           const p = S.view.crew.find((x) => x.id === pick.value);
-          save(override.remove.includes(p.id) ? override.add : [...override.add, p.id], override.remove.filter((x) => x !== p.id)).then(draw);
+          save(override.remove.includes(p.id) ? override.add : [...override.add, p.id], override.remove.filter((x) => x !== p.id), override.order).then(draw);
         }, '', { id: 'sheetAdd' })));
     }
     draw();
@@ -75,7 +87,7 @@
     const q = filter.q.trim().toLocaleLowerCase('vi');
     const oneBoat = filter.boat && !filter.boat.startsWith('area:') && data.boats.some((b) => b.id === filter.boat);
     const sheet = oneBoat ? C.sheetPeople(data, filter.month, filter.boat, keys, index) : null;
-    const scope = C.sortPeople(sheet ? sheet.rows : data.crew.filter((p) =>
+    const scope = sheet ? sheet.rows : C.sortPeople(data.crew.filter((p) =>
       inFilter(p, filter.boat) && (C.isWorking(p) || keys.some((k) => C.attendanceCode(index, k, p)))), data.boats);
     if (filter.one && !scope.some((p) => p.id === filter.one)) filter.one = '';
     const exportRoles = async () => {
@@ -115,6 +127,7 @@
       staff ? null : select({ 'data-k': 'att.boat', 'aria-label': 'Tàu', onchange: (e) => { filter.boat = e.target.value; selected.clear(); App.render(); } }, [['', 'Tất cả tàu và khu vực'], ...data.boats.map((b) => [b.id, b.name]), ...C.AREAS.filter((a) => !a.boats).map((a) => ['area:' + a.id, a.name])], filter.boat),
       select({ 'data-k': 'att.one', id: 'attPerson', 'aria-label': 'Xem theo cá nhân', onchange: (e) => view(e.target.value) }, [['', 'Tất cả nhân viên'], ...scope.map((p) => [p.id, `${p.name} · ${place(p) || 'Chưa phân tàu'}`])], filter.one),
       filter.one ? button('← Xem tất cả', () => view(''), '', { id: 'attAll' }) : h('input', { type: 'search', 'data-k': 'att.q', placeholder: 'Tìm tên…', value: filter.q, onchange: (e) => { filter.q = e.target.value; App.render(); } }),
+      edit && lastEdit && filter.mode === 'cells' ? button(`↶ Hoàn tác lần sửa vừa rồi (${lastEdit.count} ô)`, () => { const ops = lastEdit.ops; lastEdit = null; Store.change(ops); toast('Đã hoàn tác.', 'ok'); }, '', { id: 'attUndo' }) : null,
       edit && oneBoat && filter.mode === 'cells' ? button('👥 Nhân sự bảng công', () => sheetDialog(filter.month, filter.boat), '', { id: 'attSheet' }) : null,
       S.user.role === 'admin' && filter.mode === 'cells' ? button('Nhập từ bảng giấy', () => PaperEntry.open({ month: filter.month, boat: filter.boat }), '', { id: 'attPaper' }) : null,
       staff ? null : button('Xuất Excel', async () => {
@@ -249,7 +262,7 @@
       }
       if (blocked) toast(`${blocked} ô bị bỏ qua vì người đó đang có tên trong danh sách chạy tàu. Hãy báo nghỉ hoặc bỏ tên trước.`, 'bad');
       selected.clear();
-      if (ops.length) Store.change(ops);
+      if (ops.length) { remember(ops, index); Store.change(ops); }
       else App.render();
     }
   };
@@ -497,13 +510,22 @@
     }
   }
 
+  /* Ghi lại trạng thái cũ của các ô sắp sửa để có thể hoàn tác. */
+  function remember(ops, index) {
+    lastEdit = { count: ops.length, ops: ops.map((o) => {
+      const prev = index.adjust[o.date + '|' + o.personId];
+      return { type: 'adjust.set', date: o.date, personId: o.personId, code: prev ? prev.code : '', reason: prev ? prev.reason || '' : '' };
+    }) };
+  }
   function editOne(p, date, index) {
     const code = select({}, [['', 'Tự tính'], ...C.ATT_CODES.map(([c, n]) => [c, `${c} – ${n}`])], index.adjust[date + '|' + p.id]?.code || '');
     const reason = h('input', { value: index.adjust[date + '|' + p.id]?.reason || '' });
     modal(`${p.name} · ${C.viDate(date)}`, h('div.stack', null, cellDetail(p, date, C.attendanceCode(index, date, p), index, (id) => (S.view.boats.find((b) => b.id === id) || {}).name || ''), field('Mã công', code), field('Lý do', reason)), (close) => [button('Huỷ', close), button('Lưu', () => {
       if (C.LEAVE_ATT_CODES.includes(code.value) && index.assigned[date]?.[p.id]) return toast('Đang có tên trong danh sách chạy tàu, không chấm mã nghỉ.', 'bad');
       close();
-      Store.change({ type: 'adjust.set', date, personId: p.id, code: code.value, reason: reason.value });
+      const one = { type: 'adjust.set', date, personId: p.id, code: code.value, reason: reason.value };
+      remember([one], index);
+      Store.change(one);
     }, 'primary')]);
   }
   Views.attendance.kind = kind;

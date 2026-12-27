@@ -581,3 +581,5 @@ td.ext,.pe-ext{color:#7a6a6d;font-size:.78em;font-style:italic;background:#f1ece
 table.att td.ext{text-align:center}
 .pe-table .code.unk{background:#e7e2e3;color:#6b6063}
 .pe-brush .code.unk{background:#e7e2e3;color:#6b6063}
+.sheet-btns{display:inline-flex;gap:4px;flex-wrap:wrap}
+.sheet-list li{display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap}
