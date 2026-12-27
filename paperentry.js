@@ -13,6 +13,8 @@
   const PALETTE = [
     ['NĐ', 'NĐ', 'Đi ngủ đêm'],
     ['TV', 'V1/2', 'Đi vịnh 1/2 chuyến trong ngày'],
+    ['TN', 'TN', 'Đi tàu ngoài (làm ở tàu khác)'],
+    ['HD', 'HD', 'Đi làm hướng dẫn viên theo điều động của công ty'],
     ['X', 'X', 'Tàu đỗ'],
     ['Sc', 'SC', 'Tàu đỗ để sửa chữa'],
     ['LĐ', 'LĐ', 'Tàu lên đà'],
@@ -21,13 +23,15 @@
     ['KP', 'KP', 'Nghỉ không phép'],
     ['TS', 'TS', 'Nghỉ thai sản'],
     ['P', 'P', 'Nghỉ phép định kỳ trong tháng'],
+    ['PN', 'PN', 'Nghỉ phép năm'],
+    ['BU', 'BU', 'Nghỉ bù'],
     ['Ô', 'Ô', 'Nghỉ ốm'],
     ['RC', 'R', 'Nghỉ việc riêng có lương'],
     ['RO', 'RO', 'Nghỉ việc riêng không lương'],
     ['-', '-', 'Không xác định (không đọc được trên giấy): không ghi vào hệ thống, giữ nguyên công hiện có'],
   ];
   /* Phím tắt khi đang chọn một ô. */
-  const KEYS = { n: 'NĐ', v: 'TV', x: 'X', s: 'Sc', l: 'LĐ', b: 'BA', h: 'H', k: 'KP', t: 'TS', p: 'P', o: 'Ô', r: 'RC', e: 'RO', '-': '-' };
+  const KEYS = { n: 'NĐ', v: 'TV', x: 'X', s: 'Sc', l: 'LĐ', b: 'BA', h: 'H', k: 'KP', t: 'TS', p: 'P', o: 'Ô', r: 'RC', e: 'RO', g: 'TN', d: 'HD', a: 'PN', u: 'BU', '-': '-' };
   const DOW = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
   const HEIGHTS = [22, 32, 44, 58];
 
@@ -355,7 +359,7 @@
 
     const help = h('p.muted.pe-help', null, 'Mẹo: chụp bảng giấy thẳng từ trên xuống, đủ sáng, giấy phẳng thì ảnh rõ hơn. Cách nhập: chọn cọ phổ biến nhất (thường NĐ), bấm "Điền các ô trống", rồi chỉ sửa các ô khác trên giấy. Hoặc chọn một "cọ" rồi bấm hoặc rê chuột lên các ô (bấm tiêu đề ngày hoặc tên để điền cả cột, cả hàng). Hoặc bấm một ô rồi gõ phím: ',
       h('b', null, 'N'), '=NĐ · ', h('b', null, 'V'), '=V1/2 · ', h('b', null, 'X'), ' · ', h('b', null, 'S'), '=SC · ', h('b', null, 'L'), '=LĐ · ', h('b', null, 'B'), '=BA · ', h('b', null, 'H'), ' · ',
-      h('b', null, 'K'), '=KP · ', h('b', null, 'T'), '=TS · ', h('b', null, 'P'), ' · ', h('b', null, 'O'), '=Ô · ', h('b', null, 'R'), ' · ', h('b', null, 'E'), '=RO · Delete=tự tính. Nhập "Công trên giấy" để hệ thống báo ô nào đếm lệch.');
+      h('b', null, 'K'), '=KP · ', h('b', null, 'T'), '=TS · ', h('b', null, 'P'), ' · ', h('b', null, 'O'), '=Ô · ', h('b', null, 'R'), ' · ', h('b', null, 'E'), '=RO · ', h('b', null, 'G'), '=TN (tàu ngoài) · ', h('b', null, 'D'), '=HD · ', h('b', null, 'A'), '=PN · ', h('b', null, 'U'), '=BU · ', h('b', null, '-'), '=không xác định · Delete=tự tính. Nhập "Công trên giấy" để hệ thống báo ô nào đếm lệch.');
 
     const body = h('div.paper-entry', null,
       h('div.pe-top', null,
