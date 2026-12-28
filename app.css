@@ -616,3 +616,4 @@ table.att td.ext{text-align:center}
 .prop-table{border-collapse:collapse;width:100%;font-size:14px;margin:6px 0}
 .prop-table th,.prop-table td{border:1px solid var(--line);padding:4px 8px;text-align:left}
 .prop-done summary{cursor:pointer;margin:12px 0 6px;color:var(--brand,#8a1c2e)}
+.sheet-search-row input{min-width:220px;flex:1}#sheetSearch{min-width:220px}

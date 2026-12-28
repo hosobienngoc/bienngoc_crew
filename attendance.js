@@ -35,14 +35,26 @@
   function sheetDialog(month, boatId, done) {
     const boatName = (id) => (S.view.boats.find((b) => b.id === id) || {}).name || 'chưa phân tàu';
     const body = h('div.stack', { id: 'sheetBody' });
+    let searchText = '';
     const save = (add, remove, order) => Store.change({ type: 'sheet.set', month, boatId, add, remove, order });
     function draw() {
       const keys = C.monthDays(month);
       const index = C.attendanceIndex(S.view);
       const { rows, removed, override } = C.sheetPeople(S.view, month, boatId, keys, index);
       const taken = new Set([...rows, ...removed].map((p) => p.id));
-      const others = C.sortPeople(S.view.crew.filter((p) => C.isBoatCrew(p) && keys.some((k) => C.employedOn(p, k)) && !taken.has(p.id)), S.view.boats);
-      const pick = select({ id: 'sheetPick', 'aria-label': 'Thêm người vào bảng' }, [['', 'Chọn người từ tàu khác…'], ...others.map((p) => [p.id, `${p.name} (${boatName(p.boatId)})`])], '');
+      const others = C.sortPeople(S.view.crew.filter((p) => keys.some((k) => C.employedOn(p, k)) && !taken.has(p.id)), S.view.boats);
+      const where = (p) => (p.boatId ? boatName(p.boatId) : (p.area ? 'khối văn phòng/khác' : 'chưa phân tàu'));
+      const norm = (t) => String(t || '').toLocaleLowerCase('vi').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd');
+      const pick = select({ id: 'sheetPick', 'aria-label': 'Thêm người vào bảng' }, [], '');
+      const fillPick = () => {
+        const q = norm(searchText);
+        const list = others.filter((p) => !q || norm(p.name + ' ' + (p.employeeCode || '') + ' ' + where(p) + ' ' + C.primaryRole(p)).includes(q));
+        const opts = [['', list.length ? `Chọn người (${list.length})…` : 'Không có ai khớp'], ...list.map((p) => [p.id, `${p.name} — ${C.primaryRole(p)} (${where(p)})`])];
+        pick.replaceChildren(...opts.map(([v, t]) => h('option', { value: v }, t)));
+        if (q && list.length === 1) pick.value = list[0].id;
+      };
+      const search = h('input', { id: 'sheetSearch', type: 'search', placeholder: 'Tìm nhanh theo tên, mã, tàu, vị trí…', value: searchText, 'aria-label': 'Tìm nhân viên', oninput: (e) => { searchText = e.target.value; fillPick(); } });
+      fillPick();
       const drop = (p) => save(override.add.filter((x) => x !== p.id), override.add.includes(p.id) ? override.remove : [...override.remove, p.id], override.order.filter((x) => x !== p.id));
       const move = (i, d) => {
         const ids = rows.map((x) => x.id);
@@ -65,8 +77,8 @@
         removed.length ? h('h3', null, `Đã bỏ khỏi bảng (${removed.length})`) : null,
         removed.length ? h('ul.sheet-list', null, removed.map((p) => h('li', { 'data-sheet-removed': p.id },
           h('span', null, p.name), button('Đưa lại', () => back(p).then(draw), '', { 'data-back': p.id })))) : null,
-        h('h3', null, 'Thêm người từ tàu khác'),
-        h('div.toolbar', null, pick, button('+ Thêm', () => {
+        h('h3', null, 'Thêm người vào bảng (tất cả nhân viên công ty)'),
+        h('div.toolbar', null, search, pick, button('+ Thêm', () => {
           if (!pick.value) return toast('Chọn người cần thêm.', 'warn');
           const p = S.view.crew.find((x) => x.id === pick.value);
           save(override.remove.includes(p.id) ? override.add : [...override.add, p.id], override.remove.filter((x) => x !== p.id), override.order).then(draw);
