@@ -62,6 +62,12 @@
     };
   }
 
+  function proposalCard(data) {
+    const n = (data.proposals || []).filter((x) => x.status === 'pending').length;
+    if (!n) return [];
+    return [card('Đề xuất của nhân viên tàu', `${n} đang chờ xử lý`, h('p', { id: 'proposalNote' }, 'Nhân viên tàu đề xuất thay đổi thông tin thuyền viên.'), button('Xem đề xuất', () => App.go('proposals'), 'primary', { id: 'proposalOpen' }))];
+  }
+
   /* Thông báo: nhân viên tàu vừa cập nhật bằng cấp. "Đã xem" nhớ riêng trên từng máy. */
   const SEEN_KEY = 'bn.noticeSeen';
   const seenAt = () => { try { return localStorage.getItem(SEEN_KEY) || ''; } catch (e) { return ''; } };
@@ -112,7 +118,7 @@
       tile('pending', pending.length, 'Đơn nghỉ chờ duyệt', '', pending.length ? 'warn' : '', () => App.go('leave')),
       tile('alerts', alerted.length, 'Sắp/đã hết hạn', 'bằng cấp, hợp đồng', expired.length ? 'bad' : alerted.length ? 'warn' : '', showAlerts)));
 
-    root.append(...certNotices(data));
+    root.append(...proposalCard(data), ...certNotices(data));
 
     /* Việc cần làm */
     const todo = [];

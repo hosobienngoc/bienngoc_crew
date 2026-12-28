@@ -399,6 +399,8 @@
    * Tạm nghỉ, hoặc nghỉ việc mà hồ sơ chưa ghi ngày: không tính ngày nào.
    */
   function employedOn(p, date) {
+    const start = toISO(p.hireDate);
+    if (start && date < start) return false; // chưa vào làm
     if (isWorking(p)) return true;
     const end = p.employmentStatus === 'left' ? toISO(p.terminationDate) : '';
     return !!end && date < end;
@@ -521,7 +523,7 @@
   function sheetPeople(data, month, boatId, keys, index) {
     const o = sheetOverride(data, month, boatId);
     const plans = Object.create(null);
-    const live = (p) => isWorking(p) || keys.some((k) => attendanceCode(index, k, p));
+    const live = (p) => keys.some((k) => employedOn(p, k)); // có làm việc ít nhất một ngày trong tháng (nghỉ việc về sau, hoặc mới vào sau tháng này thì tính theo ngày)
     const natural = Object.create(null);
     const rows = [];
     const removed = [];
@@ -614,6 +616,26 @@
       case 'crew.save':
         upsert(data.crew, keepV(data.crew, clone(op.record)));
         break;
+      case 'proposal.save': {
+        const person = data.crew.find((x) => x.id === op.personId);
+        data.proposals = data.proposals || [];
+        if (!data.proposals.some((x) => x.id === op.id)) {
+          data.proposals.unshift({ id: op.id, v: 0, personId: op.personId, personName: person ? person.name : '', boatId: person ? person.boatId : '', boatName: '',
+            changes: clone(op.preview || []), note: op.note || '', by: user ? user.name || user.username : '', at: new Date().toISOString(), status: 'pending', decidedBy: '', decidedAt: '', decisionNote: '' });
+        }
+        break;
+      }
+      case 'proposal.decide': {
+        const rec = (data.proposals || []).find((x) => x.id === op.id);
+        if (!rec || rec.status !== 'pending') break;
+        rec.status = op.decision === 'apply' ? 'applied' : 'rejected';
+        rec.decidedBy = user ? user.name || user.username : '';
+        rec.decidedAt = new Date().toISOString();
+        rec.decisionNote = op.note || '';
+        const person = data.crew.find((x) => x.id === rec.personId);
+        if (rec.status === 'applied' && person) for (const ch of rec.changes) person[ch.key] = ch.to;
+        break;
+      }
       case 'cert.save': {
         const person = data.crew.find((x) => x.id === op.personId);
         if (!person) break;
@@ -693,6 +715,7 @@
       case 'boat.save': return ['boats', op.record.id];
       case 'crew.save': return ['crew', op.record.id];
       case 'cert.save': return ['crew', op.personId];
+      case 'proposal.save': case 'proposal.decide': return ['proposals', op.id];
       case 'trip.save': return ['trips', op.record.id];
       case 'leave.save': return ['leaves', op.record.id];
       case 'leave.delete':
@@ -768,7 +791,7 @@
     return r;
   }
 
-  const BUILD = '1.35.0';
+  const BUILD = '1.36.0';
   const api = { BUILD, WORK_ATT_CODES, congOf, congText, fmtCong, attTotals, planCompare, PLAN_STATUS, PLAN_MAX_DEFAULT, planMax, isCook, planPeople, planCheck, tickets, tripTotal, matchRoster, roleFromText,
     ROLE_NAMES, REPORT_ROLES, BUILTIN_ROLES, applyRoles, DEFAULT_AREAS, AREAS, applyAreas, areaOf, isBoatCrew, parseCode, formatCode, maxCode, nextEmployeeCode, DEPARTMENTS, LEAVE_TYPES, ATT_CODES, LEAVE_ATT_CODES, STATUS, EMPLOYMENT, TRIP_DEFAULTS, P_LIMIT_DEFAULT,
     clone, pad, todayISO, addDays, monthDays, viDate, weekday, toISO, daysUntil, checkCrew, OFFBOARD, CONTRACT_TYPES, seniority, seniorityText, milestone, contractIssues, offboarding, normRole, splitRoles, qualifications, primaryRole,

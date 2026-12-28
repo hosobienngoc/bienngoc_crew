@@ -610,3 +610,9 @@ table.att td.ext{text-align:center}
 .pe-table th.pe-day.hot{background-color:#ffe2a8}
 .pe-table tbody tr:hover td.pe-cell.gone{background:repeating-linear-gradient(45deg,#f1eeee,#f1eeee 4px,#fff 4px,#fff 8px)}
 .pe-helpbox{margin-left:auto}
+
+.person-info{display:flex;gap:6px 18px;flex-wrap:wrap;font-size:14px;margin:2px 0 4px}
+.prop-mine{margin:4px 0}.prop-line small{color:var(--muted)}
+.prop-table{border-collapse:collapse;width:100%;font-size:14px;margin:6px 0}
+.prop-table th,.prop-table td{border:1px solid var(--line);padding:4px 8px;text-align:left}
+.prop-done summary{cursor:pointer;margin:12px 0 6px;color:var(--brand,#8a1c2e)}

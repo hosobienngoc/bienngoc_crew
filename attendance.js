@@ -41,7 +41,7 @@
       const index = C.attendanceIndex(S.view);
       const { rows, removed, override } = C.sheetPeople(S.view, month, boatId, keys, index);
       const taken = new Set([...rows, ...removed].map((p) => p.id));
-      const others = C.sortPeople(S.view.crew.filter((p) => C.isBoatCrew(p) && C.isWorking(p) && !taken.has(p.id)), S.view.boats);
+      const others = C.sortPeople(S.view.crew.filter((p) => C.isBoatCrew(p) && keys.some((k) => C.employedOn(p, k)) && !taken.has(p.id)), S.view.boats);
       const pick = select({ id: 'sheetPick', 'aria-label': 'Thêm người vào bảng' }, [['', 'Chọn người từ tàu khác…'], ...others.map((p) => [p.id, `${p.name} (${boatName(p.boatId)})`])], '');
       const drop = (p) => save(override.add.filter((x) => x !== p.id), override.add.includes(p.id) ? override.remove : [...override.remove, p.id], override.order.filter((x) => x !== p.id));
       const move = (i, d) => {
@@ -88,7 +88,7 @@
     const oneBoat = filter.boat && !filter.boat.startsWith('area:') && data.boats.some((b) => b.id === filter.boat);
     const sheet = oneBoat ? C.sheetPeople(data, filter.month, filter.boat, keys, index) : null;
     const scope = sheet ? sheet.rows : C.sortPeople(data.crew.filter((p) =>
-      inFilter(p, filter.boat) && (C.isWorking(p) || keys.some((k) => C.attendanceCode(index, k, p)))), data.boats);
+      inFilter(p, filter.boat) && keys.some((k) => C.employedOn(p, k))), data.boats);
     if (filter.one && !scope.some((p) => p.id === filter.one)) filter.one = '';
     const exportRoles = async () => {
       try {
