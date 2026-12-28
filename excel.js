@@ -401,13 +401,17 @@
 
   function attendance(data, keys, people) {
     const index = C.attendanceIndex(data);
+    const month = keys[0].slice(0, 7);
     const boatName = (id) => data.boats.find((b) => b.id === id)?.name || '';
+    const short = (id) => { const n = boatName(id); return n ? (n.match(/\d+\s*$/) || [n.slice(0, 3)])[0].trim() : '?'; };
     const place = (p) => (C.isBoatCrew(p) ? boatName(p.boatId) : (C.areaOf(p) || {}).name || '');
     const header = ['Họ tên', 'Tàu / khu vực', 'Chức vụ', ...keys.map((k) => String(Number(k.slice(8)))), 'Tổng công', 'Tổng nghỉ', ...C.ATT_CODES.map((x) => 'Tổng ' + x[0]), 'Điều động (ngày: tàu thực tế)'];
-    const rows = (list) => [header, ...list.map((p) => {
-      const codes = keys.map((k) => C.attendanceCode(index, k, p));
+    // ext(p, k): tàu khác nếu ngày đó thuộc bảng công của tàu khác (hiện "→18", không tính ở bảng này, công tính ở bảng tàu đó).
+    const rows = (list, ext) => [header, ...list.map((p) => {
+      const out = keys.map((k) => (ext ? ext(p, k) : ''));
+      const codes = keys.map((k, i) => (out[i] ? '' : C.attendanceCode(index, k, p)));
       return [
-        p.name, place(p), C.primaryRole(p), ...codes, C.attTotals(codes).work, C.attTotals(codes).leave,
+        p.name, place(p), C.primaryRole(p), ...codes.map((c, i) => (out[i] ? '→' + short(out[i]) : c)), C.attTotals(codes).work, C.attTotals(codes).leave,
         ...C.ATT_CODES.map(([c]) => codes.filter((x) => x === c).length),
         keys.map((k) => {
           const actual = index.assigned[k] && index.assigned[k][p.id];
@@ -416,9 +420,16 @@
       ];
     })];
     const widths = [26, 23, 16, 7];
+    const want = new Set(people.map((p) => p.id));
+    // Mỗi tàu một bảng: người của bảng công tàu đó (theo thứ tự đã sắp, kể cả người thêm tay); ngày thuộc tàu khác hiện "→số tàu" và không tính công.
+    const boatSheet = (b) => {
+      const sp = C.sheetPeople(data, month, b.id, keys, index);
+      const list = sp.rows.filter((p) => want.has(p.id));
+      return rows(list, (p, k) => { const bo = sp.boatOf(p, k); return C.employedOn(p, k) && bo && bo !== b.id ? bo : ''; });
+    };
     return workbook([
       { name: 'Tong hop', rows: rows(people), widths },
-      ...data.boats.map((b, i) => ({ name: `Tau ${i + 1}`, rows: rows(people.filter((p) => C.isBoatCrew(p) && p.boatId === b.id)), widths })),
+      ...data.boats.map((b, i) => ({ name: `Tau ${i + 1}`, rows: boatSheet(b), widths })),
       ...C.AREAS.filter((a) => !a.boats).map((a, i) => ({ name: `Khu vuc ${i + 1}`, rows: rows(people.filter((p) => !C.isBoatCrew(p) && (C.areaOf(p) || {}).id === a.id)), widths })),
     ]);
   }

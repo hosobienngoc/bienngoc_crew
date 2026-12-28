@@ -42,14 +42,14 @@
       const index = C.attendanceIndex(S.view);
       const { rows, removed, override } = C.sheetPeople(S.view, month, boatId, keys, index);
       const taken = new Set([...rows, ...removed].map((p) => p.id));
-      const others = C.sortPeople(S.view.crew.filter((p) => keys.some((k) => C.employedOn(p, k)) && !taken.has(p.id)), S.view.boats);
+      const others = C.sortPeople(S.view.crew.filter((p) => !taken.has(p.id)), S.view.boats);
       const where = (p) => (p.boatId ? boatName(p.boatId) : (p.area ? 'khối văn phòng/khác' : 'chưa phân tàu'));
       const norm = (t) => String(t || '').toLocaleLowerCase('vi').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd');
       const pick = select({ id: 'sheetPick', 'aria-label': 'Thêm người vào bảng' }, [], '');
       const fillPick = () => {
         const q = norm(searchText);
         const list = others.filter((p) => !q || norm(p.name + ' ' + (p.employeeCode || '') + ' ' + where(p) + ' ' + C.primaryRole(p)).includes(q));
-        const opts = [['', list.length ? `Chọn người (${list.length})…` : 'Không có ai khớp'], ...list.map((p) => [p.id, `${p.name} — ${C.primaryRole(p)} (${where(p)})`])];
+        const opts = [['', list.length ? `Chọn người (${list.length})…` : 'Không có ai khớp'], ...list.map((p) => [p.id, `${p.name} — ${C.primaryRole(p)} (${where(p)})${keys.some((k) => C.employedOn(p, k)) ? '' : ' · chưa/không còn làm trong tháng'}`])];
         pick.replaceChildren(...opts.map(([v, t]) => h('option', { value: v }, t)));
         if (q && list.length === 1) pick.value = list[0].id;
       };

@@ -398,7 +398,16 @@
    * Có được tính công ngày này không: đang làm việc, hoặc đã nghỉ việc nhưng ngày đó còn trước ngày nghỉ việc.
    * Tạm nghỉ, hoặc nghỉ việc mà hồ sơ chưa ghi ngày: không tính ngày nào.
    */
+  /* Người được thêm tay vào bảng công của một tháng thì tháng đó tính là đang làm (kể cả chưa tới ngày ký hợp đồng). */
+  let forced = new Set();
+  function setForced(settings) {
+    forced = new Set();
+    for (const x of settings || []) {
+      if (x && typeof x.id === 'string' && x.id.startsWith('sheet:') && Array.isArray(x.add)) for (const pid of x.add) forced.add((x.month || x.id.split(':')[1]) + '|' + pid);
+    }
+  }
   function employedOn(p, date) {
+    if (forced.size && forced.has(String(date).slice(0, 7) + '|' + p.id)) return true;
     const start = toISO(p.hireDate);
     if (start && date < start) return false; // chưa vào làm
     if (isWorking(p)) return true;
@@ -521,6 +530,7 @@
     return { add: (rec && rec.add) || [], remove: (rec && rec.remove) || [], order: (rec && rec.order) || [] };
   }
   function sheetPeople(data, month, boatId, keys, index) {
+    setForced(data.settings);
     const o = sheetOverride(data, month, boatId);
     const plans = Object.create(null);
     const live = (p) => keys.some((k) => employedOn(p, k)); // có làm việc ít nhất một ngày trong tháng (nghỉ việc về sau, hoặc mới vào sau tháng này thì tính theo ngày)
@@ -528,7 +538,7 @@
     const rows = [];
     const removed = [];
     for (const p of data.crew) {
-      if (!isBoatCrew(p) || !live(p)) continue;
+      if (!o.add.includes(p.id) && (!isBoatCrew(p) || !live(p))) continue;
       const plan = (plans[p.id] = boatPlan(index, keys, p));
       const own = keys.some((k) => employedOn(p, k) && (plan.tripBoat[k] || plan.base) === boatId);
       natural[p.id] = own;
@@ -547,6 +557,7 @@
   }
 
   function attendanceIndex(data) {
+    setForced(data.settings);
     const trips = indexBy(data.trips);
     const adjust = Object.create(null);
     for (const a of data.adjust) adjust[a.date + '|' + a.personId] = a;
@@ -791,11 +802,11 @@
     return r;
   }
 
-  const BUILD = '1.36.1';
+  const BUILD = '1.37.0';
   const api = { BUILD, WORK_ATT_CODES, congOf, congText, fmtCong, attTotals, planCompare, PLAN_STATUS, PLAN_MAX_DEFAULT, planMax, isCook, planPeople, planCheck, tickets, tripTotal, matchRoster, roleFromText,
     ROLE_NAMES, REPORT_ROLES, BUILTIN_ROLES, applyRoles, DEFAULT_AREAS, AREAS, applyAreas, areaOf, isBoatCrew, parseCode, formatCode, maxCode, nextEmployeeCode, DEPARTMENTS, LEAVE_TYPES, ATT_CODES, LEAVE_ATT_CODES, STATUS, EMPLOYMENT, TRIP_DEFAULTS, P_LIMIT_DEFAULT,
     clone, pad, todayISO, addDays, monthDays, viDate, weekday, toISO, daysUntil, checkCrew, OFFBOARD, CONTRACT_TYPES, seniority, seniorityText, milestone, contractIssues, offboarding, normRole, splitRoles, qualifications, primaryRole,
-    certFor, memberCert, covers, leaveOn, isWorking, employedOn, isParked, byName, byOrder, newTrip, sortMembers, indexBy, tripIssues,
+    certFor, memberCert, covers, leaveOn, isWorking, employedOn, setForced, isParked, byName, byOrder, newTrip, sortMembers, indexBy, tripIssues,
     attendanceIndex, sheetPeople, sheetOverride, attendanceCode, sortPeople, applyOp, opTarget,
   };
   root.Core = api;
