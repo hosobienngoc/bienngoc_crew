@@ -52,14 +52,14 @@
 
     ['hireDate', 'Ngày bắt đầu làm', 'Việc làm, hợp đồng', (p) => D(p.hireDate)],
     ['seniority', 'Thâm niên', 'Việc làm, hợp đồng', (p, c) => C.seniorityText(C.seniority(p, c.today))],
-    ['probationEnd', 'Hết thử việc', 'Việc làm, hợp đồng', (p) => D(p.probationEnd)],
+    ['probationEnd', 'Hết thử việc', 'Việc làm, hợp đồng', (p) => (C.inProbation(p) ? D(p.probationEnd) : '')],
     ['terminationDate', 'Ngày nghỉ việc', 'Việc làm, hợp đồng', (p) => D(p.terminationDate)],
     ['contractType', 'Loại hợp đồng', 'Việc làm, hợp đồng', (p) => C.CONTRACT_TYPES[p.contractType] || ''],
     ['contractNumber', 'Số hợp đồng', 'Việc làm, hợp đồng', (p) => p.contractNumber || ''],
     ['contractSigned', 'Ngày ký hợp đồng', 'Việc làm, hợp đồng', (p) => D(p.contractSigned)],
     ['contractStart', 'Bắt đầu hợp đồng', 'Việc làm, hợp đồng', (p) => D(p.contractStart)],
     ['contractEnd', 'Hết hạn hợp đồng', 'Việc làm, hợp đồng', (p) => D(p.contractEnd)],
-    ['contractState', 'Tình trạng hợp đồng', 'Việc làm, hợp đồng', (p, c) => ((p.employmentStatus || 'working') === 'working' ? C.contractIssues(p, c.today).map((x) => x.label).join('; ') || 'Bình thường' : '')],
+    ['contractState', 'Tình trạng hợp đồng', 'Việc làm, hợp đồng', (p, c) => ((p.employmentStatus || 'working') === 'working' ? C.contractIssues(p, c.today).map((x) => x.label).join('; ') || (p.contractType === 'indefinite' ? 'Hợp đồng không thời hạn' : 'Bình thường') : '')],
 
     ['dependents', 'Số người phụ thuộc', 'Gia đình', (p) => p.dependents || ''],
     ['dependentsList', 'Danh sách người phụ thuộc', 'Gia đình', (p) => (p.dependentsList || []).map((d) => [d.name, d.relation, d.gender, d.dob].filter(Boolean).join(' – ')).join('; ')],

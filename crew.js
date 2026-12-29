@@ -27,7 +27,7 @@
 
   function deadlines(p, today) {
     const out = [];
-    for (const [k, what] of DATE_FIELDS) if (has(p[k])) out.push({ what, date: p[k], n: C.daysUntil(p[k], today) });
+    for (const [k, what] of DATE_FIELDS) if (has(p[k]) && (k !== 'probationEnd' || C.inProbation(p))) out.push({ what, date: p[k], n: C.daysUntil(p[k], today) });
     if (p.contractType !== 'indefinite' && p.contractEnd) out.push({ what: 'Hợp đồng', date: p.contractEnd, n: C.daysUntil(p.contractEnd, today) });
     for (const c of p.certificates || []) if (has(c.expiry)) out.push({ what: c.type || 'Bằng', date: c.expiry, n: C.daysUntil(c.expiry, today) });
     return out.filter((x) => x.n !== null);
@@ -45,7 +45,7 @@
       ['phone', 'Điện thoại', 'tel'], ['email', 'Email', 'email'], ['address', 'Địa chỉ thường trú'], ['currentAddress', 'Nơi ở hiện tại']] },
     { title: 'Việc làm và hợp đồng', fields: [
       ['employmentStatus', 'Trạng thái', () => Object.entries(C.EMPLOYMENT)], ['department', 'Vị trí theo hợp đồng', () => [['', '—'], ...C.DEPARTMENTS.map((r) => [r, r])]],
-      ['hireDate', 'Ngày bắt đầu làm', 'date'], ['probationEnd', 'Hết thử việc', 'date'], ['terminationDate', 'Ngày nghỉ việc', 'date', 'Từ ngày này không còn tính công'],
+      ['hireDate', 'Ngày bắt đầu làm', 'date'], ['probationEnd', 'Hết thử việc', 'date', 'Chỉ tính khi chưa ký hợp đồng chính thức'], ['terminationDate', 'Ngày nghỉ việc', 'date', 'Từ ngày này không còn tính công'],
       ['contractType', 'Loại hợp đồng', [['', 'Chưa xác định'], ['fixed', 'Có thời hạn'], ['indefinite', 'Không xác định thời hạn'], ['probation', 'Thử việc'], ['seasonal', 'Thời vụ']]],
       ['contractNumber', 'Số hợp đồng'], ['contractSigned', 'Ngày ký', 'date'], ['contractStart', 'Bắt đầu hợp đồng', 'date'], ['contractEnd', 'Hết hạn hợp đồng', 'date'],
       ['employmentNotes', 'Ghi chú', 'textarea']] },
@@ -64,6 +64,7 @@
   function alerts(p, today) {
     const out = [];
     for (const [k, what] of DATE_FIELDS) {
+      if (k === 'probationEnd' && !C.inProbation(p)) continue;
       const n = has(p[k]) ? C.daysUntil(p[k], today) : null;
       if (n !== null && n < 0) out.push([`${what} hết hạn`, 'bad']);
       else if (n !== null && n <= 30) out.push([`${what} còn ${n} ngày`, 'warn']);

@@ -323,6 +323,8 @@
     return null;
   }
 
+  /* Còn trong thử việc: chưa ký hợp đồng chính thức (loại hợp đồng trống hoặc "Thử việc"). Đã ký hợp đồng chính thức thì không tính các mốc thử việc. */
+  const inProbation = (p) => !p.contractType || p.contractType === 'probation';
   /* Tình trạng hợp đồng của một người đang làm việc. Trả về danh sách vấn đề (có thể rỗng). */
   function contractIssues(p, today) {
     today = today || todayISO();
@@ -338,7 +340,7 @@
       else if (n <= 60) add('d60', `Hợp đồng còn ${n} ngày`, 'warn', n, end);
     }
     if (type === 'fixed' && !end) add('noEnd', 'Hợp đồng có thời hạn nhưng chưa ghi ngày hết hạn', 'warn', null, '');
-    const pe = toISO(p.probationEnd);
+    const pe = inProbation(p) ? toISO(p.probationEnd) : '';
     if (pe) {
       const n = daysUntil(pe, today);
       if (n >= -7 && n <= 15) add('probation', n < 0 ? 'Đã quá hạn thử việc' : `Hết thử việc sau ${n} ngày`, 'warn', n, pe);
@@ -802,11 +804,11 @@
     return r;
   }
 
-  const BUILD = '1.37.0';
+  const BUILD = '1.37.1';
   const api = { BUILD, WORK_ATT_CODES, congOf, congText, fmtCong, attTotals, planCompare, PLAN_STATUS, PLAN_MAX_DEFAULT, planMax, isCook, planPeople, planCheck, tickets, tripTotal, matchRoster, roleFromText,
     ROLE_NAMES, REPORT_ROLES, BUILTIN_ROLES, applyRoles, DEFAULT_AREAS, AREAS, applyAreas, areaOf, isBoatCrew, parseCode, formatCode, maxCode, nextEmployeeCode, DEPARTMENTS, LEAVE_TYPES, ATT_CODES, LEAVE_ATT_CODES, STATUS, EMPLOYMENT, TRIP_DEFAULTS, P_LIMIT_DEFAULT,
     clone, pad, todayISO, addDays, monthDays, viDate, weekday, toISO, daysUntil, checkCrew, OFFBOARD, CONTRACT_TYPES, seniority, seniorityText, milestone, contractIssues, offboarding, normRole, splitRoles, qualifications, primaryRole,
-    certFor, memberCert, covers, leaveOn, isWorking, employedOn, setForced, isParked, byName, byOrder, newTrip, sortMembers, indexBy, tripIssues,
+    certFor, memberCert, covers, leaveOn, isWorking, employedOn, setForced, inProbation, isParked, byName, byOrder, newTrip, sortMembers, indexBy, tripIssues,
     attendanceIndex, sheetPeople, sheetOverride, attendanceCode, sortPeople, applyOp, opTarget,
   };
   root.Core = api;

@@ -72,7 +72,7 @@
     const rows = [];
     for (const p of active(data)) {
       const is = C.contractIssues(p, today);
-      if (!is.length) rows.push({ p, i: { key: 'ok', label: 'Bình thường', level: 'ok', n: null, date: C.toISO(p.contractEnd) } });
+      if (!is.length) rows.push({ p, i: { key: 'ok', label: p.contractType === 'indefinite' ? 'Hợp đồng không thời hạn' : 'Bình thường', level: 'ok', n: null, date: p.contractType === 'indefinite' ? '' : C.toISO(p.contractEnd) } });
       for (const i of is) rows.push({ p, i });
     }
     return rows;
