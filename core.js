@@ -561,56 +561,6 @@
   }
 
 
-  /* ---------- Đọc bảng chấm công giấy bằng AI: chuẩn hoá ký hiệu và ghép tên ---------- */
-  const plainTxt = (x) => String(x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toLowerCase();
-  /* Ký hiệu viết tay → mã công. '' = ô trống; '-' = không đọc được / không nhận ra. */
-  function sheetCode(raw) {
-    const t = String(raw || '').trim();
-    if (!t) return '';
-    const u = plainTxt(t).replace(/[\s.,;:_-]/g, '').toUpperCase();
-    if (!u) return '';
-    if (/^(ND|NA|NP|NB|NO|N)$/.test(u)) return 'NĐ';
-    if (u === 'X') return 'X';
-    if (/^(SC|SCA|S)$/.test(u)) return 'Sc';
-    if (/^(LD|LA|LP|LB)$/.test(u)) return 'LĐ';
-    if (u === 'BA') return 'BA';
-    if (u === 'H') return 'H';
-    if (u === 'KP') return 'KP';
-    if (u === 'TS') return 'TS';
-    if (u === 'P') return 'P';
-    if (u === 'O') return 'Ô';
-    if (/^(R|RC)$/.test(u)) return 'RC';
-    if (/^(RO|R0)$/.test(u)) return 'RO';
-    if (/^(V1\/2|V12|V|TV)$/.test(u)) return 'TV';
-    if (u === 'T1' || u === 'T2' || u === 'HD' || u === 'PN' || u === 'BU') return u;
-    if (/^T\d{2}$/.test(u) || u === 'TN') return 'TN'; // "T20": đi tàu số 20
-    return '-';
-  }
-  /* Ghép tên đọc được (có thể viết tắt: "Ng. V. Tư") với danh sách người. Trả về {person, score, ambiguous} hoặc null. */
-  function matchPerson(name, people) {
-    const rt = plainTxt(name).split(/[^a-z]+/).filter(Boolean);
-    if (!rt.length) return null;
-    const scored = [];
-    for (const p of people) {
-      const pt = plainTxt(p.name).split(/[^a-z]+/).filter(Boolean);
-      if (!pt.length) continue;
-      const last = pt[pt.length - 1];
-      const rl = rt[rt.length - 1];
-      if (!(rl === last || (rl.length >= 3 && (last.startsWith(rl) || rl.startsWith(last))))) continue;
-      let score = rl === last ? 3 : 2;
-      const rest = pt.slice(0, -1);
-      for (const w of rt.slice(0, -1)) {
-        if (rest.includes(w)) score += 2;
-        else if (rest.some((x) => x.startsWith(w))) score += 1;
-        else score -= 1;
-      }
-      scored.push({ person: p, score });
-    }
-    scored.sort((a, b) => b.score - a.score);
-    if (!scored.length || scored[0].score < 3) return null;
-    return { person: scored[0].person, score: scored[0].score, ambiguous: scored.length > 1 && scored[1].score === scored[0].score };
-  }
-
   function attendanceIndex(data) {
     setForced(data.settings);
     const trips = indexBy(data.trips);
@@ -857,11 +807,11 @@
     return r;
   }
 
-  const BUILD = '1.38.0';
+  const BUILD = '1.39.0';
   const api = { BUILD, WORK_ATT_CODES, congOf, congText, fmtCong, attTotals, planCompare, PLAN_STATUS, PLAN_MAX_DEFAULT, planMax, isCook, planPeople, planCheck, tickets, tripTotal, matchRoster, roleFromText,
     ROLE_NAMES, REPORT_ROLES, BUILTIN_ROLES, applyRoles, DEFAULT_AREAS, AREAS, applyAreas, areaOf, isBoatCrew, parseCode, formatCode, maxCode, nextEmployeeCode, DEPARTMENTS, LEAVE_TYPES, ATT_CODES, LEAVE_ATT_CODES, STATUS, EMPLOYMENT, TRIP_DEFAULTS, P_LIMIT_DEFAULT,
     clone, pad, todayISO, addDays, monthDays, viDate, weekday, toISO, daysUntil, checkCrew, OFFBOARD, CONTRACT_TYPES, seniority, seniorityText, milestone, contractIssues, offboarding, normRole, splitRoles, qualifications, primaryRole,
-    certFor, memberCert, covers, leaveOn, isWorking, employedOn, setForced, sheetCode, matchPerson, inProbation, isParked, byName, byOrder, newTrip, sortMembers, indexBy, tripIssues,
+    certFor, memberCert, covers, leaveOn, isWorking, employedOn, setForced, inProbation, isParked, byName, byOrder, newTrip, sortMembers, indexBy, tripIssues,
     attendanceIndex, sheetPeople, sheetOverride, attendanceCode, sortPeople, applyOp, opTarget,
   };
   root.Core = api;

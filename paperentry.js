@@ -137,7 +137,7 @@
     stage.addEventListener('pointerup', endPan);
     stage.addEventListener('pointercancel', endPan);
 
-    const readBtn = button('🤖 Đọc ảnh tự động', () => readSheet(), '', { id: 'peRead', title: 'Tự đọc tên và ký hiệu trên ảnh rồi cho bạn xem lại trước khi điền vào bảng' });
+    const readBtn = button('✋ Khoanh vùng đọc ảnh', () => scanSheet(), '', { id: 'peRead', title: 'Khoanh vùng các ô ngày trên ảnh, gọi tên ký hiệu một lần, máy tự đọc phần còn lại. Ảnh không gửi đi đâu.' });
     readBtn.hidden = true;
     const photoBar = h('div.toolbar.pe-photobar', null,
       button('📷 Chọn ảnh bảng giấy', () => fileInput.click(), 'primary', { id: 'pePick' }), fileInput,
@@ -283,106 +283,37 @@
       if (e.shiftKey) redo(); else undo();
     };
     document.addEventListener('keydown', onKey);
-    /* ---------- Đọc ảnh tự động ---------- */
-    async function readSheet() {
-      const m = /^data:([^;]+);base64,(.*)$/.exec(source || '');
-      if (!m) return toast('Chọn ảnh bảng giấy trước.', 'warn');
+    /* ---------- Đọc ảnh ngay trên máy: khoanh vùng, gọi tên ký hiệu, máy nhớ ---------- */
+    function scanSheet() {
+      if (!source) return toast('Chọn ảnh bảng giấy trước.', 'warn');
       if (!rows.length) return toast('Bảng chưa có người nào để điền.', 'warn');
-      readBtn.disabled = true;
-      readBtn.textContent = '⏳ Đang đọc ảnh…';
-      try {
-        const res = await Store.call('sheet.read', { mimeType: m[1], base64: m[2] });
-        readDialog(res.read);
-      } catch (err) {
-        toast(err.message, 'bad');
-      } finally {
-        readBtn.disabled = false;
-        readBtn.textContent = '🤖 Đọc ảnh tự động';
-      }
-    }
-    function readDialog(read) {
-      const keys = C.monthDays(st.month);
-      const boat = S.view.boats.find((b) => b.id === st.boat) || {};
-      const used = new Set();
-      const entries = read.rows.map((r) => {
-        const m = C.matchPerson(r.name, rows.map((x) => x.p));
-        return { r, m, personId: '', use: false };
+      Scan.open({
+        source, rowCount: rows.length,
+        people: rows.map((r) => ({ id: r.p.id, name: r.p.name })),
+        codes: PALETTE.filter((x) => x[0] !== UNK),
+        onApply: (list) => {
+          let filled = 0;
+          let skipped = 0;
+          aiMode = true;
+          try {
+            batch(() => list.forEach((e) => {
+              const row = rows.find((x) => x.p.id === e.personId);
+              if (!row) return;
+              row.cells.forEach((c, i) => {
+                const code = e.codes[i];
+                if (!code) return;
+                if (!c.on) { skipped++; return; }
+                setVal(c.id, code);
+                aiSet.add(c.id);
+                paintCell(c);
+                filled++;
+              });
+            }));
+          } finally { aiMode = false; }
+          updateSummary();
+          toast(`Đã điền ${filled} ô cho ${list.length} người${skipped ? `, bỏ qua ${skipped} ô ngoài thời gian làm của bảng` : ''}. Ô viền vàng là do máy đọc, hãy đối chiếu với ảnh; "Quay lại" huỷ cả lần điền.`, 'ok');
+        },
       });
-      // Mỗi người chỉ ghép một dòng đọc được (dòng khớp tốt nhất).
-      entries.filter((e) => e.m).sort((a, b) => b.m.score - a.m.score).forEach((e) => {
-        if (used.has(e.m.person.id)) return;
-        used.add(e.m.person.id);
-        e.personId = e.m.person.id;
-        e.use = !e.m.ambiguous;
-      });
-      const warns = [];
-      const wm = Number(read.month);
-      const wy = Number(read.year);
-      if (wm && wy && `${wy}-${String(wm).padStart(2, '0')}` !== st.month) warns.push(`Ảnh ghi tháng ${wm}/${wy} nhưng bảng đang là tháng ${st.month.slice(5)}/${st.month.slice(0, 4)}.`);
-      const bn = String(read.boat || '').replace(/\D/g, '');
-      const bnum = (String(boat.name || '').match(/\d+/) || [''])[0];
-      if (bn && bnum && Number(bn) !== Number(bnum)) warns.push(`Ảnh ghi tàu "${read.boat}" nhưng bảng đang là ${boat.name}.`);
-      if (read.rotate) warns.push('Ảnh có vẻ đang bị xoay. Hãy xoay ảnh cho chữ thẳng (nút ⟲ ⟳) rồi đọc lại để chính xác hơn.');
-      const info = (e) => {
-        const codes = e.r.cells.slice(0, keys.length).map(C.sheetCode);
-        const known = codes.filter((c) => c && c !== UNK);
-        const unk = codes.filter((c) => c === UNK).length;
-        const work = C.attTotals(known).work;
-        const paper = e.r.total === '' ? null : Number(e.r.total);
-        const bits = [`${known.length} ô`, `${C.fmtCong(work)} công`];
-        if (unk) bits.push(`${unk} ô không nhận ra`);
-        const match = paper === null || Number.isNaN(paper) ? null : paper === work;
-        return { text: bits.join(' · '), unk, match, paper, work };
-      };
-      const optionList = [['', '— không điền —'], ...rows.map((x) => [x.p.id, x.p.name])];
-      const list = h('div.pe-read-list', { id: 'peReadList' });
-      const draw = () => list.replaceChildren(h('table.prop-table', null,
-        h('thead', null, h('tr', null, h('th', null, 'Điền'), h('th', null, 'Tên đọc được'), h('th', null, 'Người trong bảng'), h('th', null, 'Nội dung đọc được'), h('th', null, 'Đối chiếu'))),
-        h('tbody', null, entries.map((e, i) => {
-          const f = info(e);
-          const sel = select({ 'data-read-person': String(i), 'aria-label': 'Người trong bảng' }, optionList, e.personId);
-          sel.addEventListener('change', () => { e.personId = sel.value; e.use = !!sel.value; draw(); });
-          const chk = h('input', { type: 'checkbox', 'data-read-use': String(i), checked: e.use && !!e.personId, disabled: !e.personId, onchange: (ev) => { e.use = ev.target.checked; refresh(); } });
-          return h('tr', { class: e.personId ? '' : 'unmatched' }, h('td', null, chk), h('td', null, e.r.name + (e.m && e.m.ambiguous ? ' (có thể trùng tên)' : '')), h('td', null, sel), h('td', null, f.text),
-            h('td', null, f.match === null ? '—' : f.match ? h('span.ok', null, '✓ khớp ' + f.paper) : h('span.bad', null, `⚠ đọc ${C.fmtCong(f.work)} ≠ giấy ${f.paper}`)));
-        }))));
-      const apply = button('Điền vào bảng', () => {
-        const chosen = entries.filter((e) => e.use && e.personId);
-        let filled = 0;
-        let skipped = 0;
-        aiMode = true;
-        try {
-          batch(() => chosen.forEach((e) => {
-            const row = rows.find((x) => x.p.id === e.personId);
-            if (!row) return;
-            row.cells.forEach((c, i) => {
-              const code = C.sheetCode(e.r.cells[i]);
-              if (!code) return;
-              if (!c.on) { skipped++; return; }
-              setVal(c.id, code);
-              aiSet.add(c.id);
-              paintCell(c);
-              filled++;
-            });
-            if (e.r.total !== '') {
-              row.paper = e.r.total;
-              const inp = gridBox.querySelector(`[data-row="${CSS.escape(row.p.id)}"] .pe-paper`);
-              if (inp) inp.value = row.paper;
-              updateRow(row);
-            }
-          }));
-        } finally { aiMode = false; }
-        updateSummary();
-        close();
-        toast(`Đã điền ${filled} ô cho ${chosen.length} người${skipped ? `, bỏ qua ${skipped} ô ngoài thời gian làm của bảng` : ''}. Các ô viền vàng là do máy đọc, hãy đối chiếu với ảnh; bấm "Quay lại" để huỷ cả lần điền.`, 'ok');
-      }, 'primary', { id: 'peReadApply' });
-      const refresh = () => { apply.disabled = !entries.some((e) => e.use && e.personId); };
-      let close = () => {};
-      draw();
-      refresh();
-      UI.modal('Kết quả đọc ảnh bảng giấy', h('div.stack', null,
-        h('p.muted', null, `Máy đọc được ${read.rows.length} dòng. Kiểm tra từng dòng, chọn đúng người rồi bấm "Điền vào bảng". Chữ viết tay có thể đọc sai: các ô máy điền sẽ có viền vàng để bạn đối chiếu, "Công trên giấy" được điền theo cột "Ngày công" để so khớp.`),
-        warns.map((w) => h('p.note.warn', null, w)), list), (c) => { close = c; return [button('Huỷ', () => c(), 'ghost', { id: 'peReadCancel' }), apply]; }, { wide: true });
     }
     const brushCode = () => st.brush;
     const focusCell = (id) => {

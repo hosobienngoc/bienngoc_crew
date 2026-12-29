@@ -619,3 +619,7 @@ table.att td.ext{text-align:center}
 .sheet-search-row input{min-width:220px;flex:1}#sheetSearch{min-width:220px}
 .todo li.read{opacity:.7}.notice-btns{display:flex;gap:6px;flex:none}.notice-read summary{cursor:pointer;margin:10px 0 4px;color:#6b5d5d}
 td.pe-cell.ai{outline:2px solid #e0a800;outline-offset:-2px;background:#fff8dc}.pe-read-list{max-height:55vh;overflow:auto}tr.unmatched td{background:#fff5f5}
+.scan-stage{overflow:auto;max-height:62vh;border:1px solid #e3d9d9;background:#222}.scan-stage canvas{display:block;touch-action:none;cursor:crosshair}
+.scan-tiles{display:flex;flex-wrap:wrap;gap:10px}.scan-tile{width:210px;border:1px solid #e3d9d9;border-radius:8px;padding:6px;background:#fff}.scan-tile.small{width:auto;padding:3px;text-align:center}.scan-tile.done{border-color:#1f8a4c;background:#eef9f1}
+.scan-thumb{display:block;background:#fff;border:1px solid #ddd}.scan-mark{display:block;min-height:1.2em;color:#1f8a4c}.scan-quick{display:flex;flex-wrap:wrap;gap:3px;margin-top:4px}.scan-quick button{padding:2px 6px;min-width:30px}
+.scan-name{max-width:260px;border:1px solid #ddd;background:#fff}.scan-groups details{margin:6px 0}.scan-groups summary{cursor:pointer}
