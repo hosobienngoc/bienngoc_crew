@@ -318,14 +318,14 @@
     const send = async (value) => {
       try {
         ai = await Store.call('ai.save', { key: value });
-        toast(ai.configured ? 'Đã bật đọc ảnh danh bạ.' : 'Đã tắt đọc ảnh.', 'ok');
+        toast(ai.configured ? 'Đã bật đọc ảnh tự động.' : 'Đã tắt đọc ảnh.', 'ok');
         App.render();
       } catch (e) {
         toast(e.message, 'bad');
       }
     };
     return h('section.card', { id: 'aiCard' },
-      h('div.card-head', null, h('h2', null, 'Đọc ảnh danh bạ tự động'),
+      h('div.card-head', null, h('h2', null, 'Đọc ảnh tự động (danh bạ, bảng chấm công giấy)'),
         !ai || ai.loading ? badge('Đang kiểm tra…', '') : ai.error ? badge(ai.error, 'bad') : ai.configured ? badge('Đang bật', 'ok') : badge('Chưa bật', 'warn')),
       h('p.muted', null, 'Dùng Google Gemini. Lấy mã khoá tại aistudio.google.com bằng tài khoản hệ thống, rồi dán vào đây. Mã khoá chỉ lưu trên máy chủ.'),
       h('p.note.warn', null, 'Ảnh danh bạ có thông tin cá nhân. Nên bật thanh toán (billing) cho mã khoá: theo điều khoản của Google, ở gói miễn phí nội dung gửi lên có thể được dùng để cải thiện sản phẩm và có người xem lại.'),

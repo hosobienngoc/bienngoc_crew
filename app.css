@@ -618,3 +618,4 @@ table.att td.ext{text-align:center}
 .prop-done summary{cursor:pointer;margin:12px 0 6px;color:var(--brand,#8a1c2e)}
 .sheet-search-row input{min-width:220px;flex:1}#sheetSearch{min-width:220px}
 .todo li.read{opacity:.7}.notice-btns{display:flex;gap:6px;flex:none}.notice-read summary{cursor:pointer;margin:10px 0 4px;color:#6b5d5d}
+td.pe-cell.ai{outline:2px solid #e0a800;outline-offset:-2px;background:#fff8dc}.pe-read-list{max-height:55vh;overflow:auto}tr.unmatched td{background:#fff5f5}
