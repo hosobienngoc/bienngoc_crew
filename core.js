@@ -60,9 +60,11 @@
     ['Sc', 'Tàu đỗ nghỉ do hỏng hóc phải sửa chữa'],
     ['NĐ', 'Đi ngủ đêm'],
     ['TV', 'Thăm vịnh trong ngày, đi Gia Luận'],
+    ['T1', 'Thăm vịnh tuyến 1'],
+    ['T2', 'Thăm vịnh tuyến 2'],
     ['TN', 'Cứ đi tàu ngoài'],
     ['LĐ', 'Khi tàu lên đà'],
-    ['BA', 'Khi tàu đi tránh bão'],
+    ['BA', 'Chống bão'],
     ['H', 'Đi học, đi họp'],
     ['BU', 'Nghỉ bù'],
     ['RC', 'Nghỉ việc riêng có lương theo chế độ (Ma chay, cưới hỏi)'],
@@ -75,9 +77,9 @@
   ];
   const LEAVE_ATT_CODES = ['PN', 'Ô', 'RO', 'RC', 'TS', 'BU', 'P', 'KP'];
   /* Cách tính công (một nơi duy nhất): mã nghỉ = 0 công; mã nửa ngày "/" = 0,5 công; mọi mã còn lại = 1 công
-     (kể cả tàu đỗ X, Sc, LĐ, BA). Mã trống (chưa có công) không tính. */
+     (kể cả tàu đỗ X, Sc, LĐ, BA, thăm vịnh T1, T2). Mã trống (chưa có công) không tính. */
   const HALF_DAY_CODES = ['/'];
-  const WORK_ATT_CODES = ['NĐ', 'HD', 'TV', 'TN', 'H', '/'];
+  const WORK_ATT_CODES = ['NĐ', 'HD', 'TV', 'T1', 'T2', 'TN', 'H', '/'];
   const congOf = (code) => (!code || LEAVE_ATT_CODES.includes(code) ? 0 : HALF_DAY_CODES.includes(code) ? 0.5 : 1);
   const congText = (code) => (LEAVE_ATT_CODES.includes(code) ? 'Nghỉ, không tính công' : HALF_DAY_CODES.includes(code) ? '1/2 công (0,5)' : '1 công');
   const fmtCong = (n) => String(n).replace('.', ',');
@@ -804,7 +806,7 @@
     return r;
   }
 
-  const BUILD = '1.37.1';
+  const BUILD = '1.37.2';
   const api = { BUILD, WORK_ATT_CODES, congOf, congText, fmtCong, attTotals, planCompare, PLAN_STATUS, PLAN_MAX_DEFAULT, planMax, isCook, planPeople, planCheck, tickets, tripTotal, matchRoster, roleFromText,
     ROLE_NAMES, REPORT_ROLES, BUILTIN_ROLES, applyRoles, DEFAULT_AREAS, AREAS, applyAreas, areaOf, isBoatCrew, parseCode, formatCode, maxCode, nextEmployeeCode, DEPARTMENTS, LEAVE_TYPES, ATT_CODES, LEAVE_ATT_CODES, STATUS, EMPLOYMENT, TRIP_DEFAULTS, P_LIMIT_DEFAULT,
     clone, pad, todayISO, addDays, monthDays, viDate, weekday, toISO, daysUntil, checkCrew, OFFBOARD, CONTRACT_TYPES, seniority, seniorityText, milestone, contractIssues, offboarding, normRole, splitRoles, qualifications, primaryRole,
