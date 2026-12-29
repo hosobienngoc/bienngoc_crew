@@ -68,23 +68,42 @@
     return [card('Đề xuất của nhân viên tàu', `${n} đang chờ xử lý`, h('p', { id: 'proposalNote' }, 'Nhân viên tàu đề xuất thay đổi thông tin thuyền viên.'), button('Xem đề xuất', () => App.go('proposals'), 'primary', { id: 'proposalOpen' }))];
   }
 
-  /* Thông báo: nhân viên tàu vừa cập nhật bằng cấp. "Đã xem" nhớ riêng trên từng máy. */
-  const SEEN_KEY = 'bn.noticeSeen';
+  /* Thông báo: nhân viên tàu vừa cập nhật bằng cấp. "Đã xem" và "Ẩn" nhớ riêng trên từng máy, từng tài khoản. */
+  const SEEN_KEY = 'bn.noticeSeen'; // mốc cũ (bản trước): mọi thông báo đến mốc này coi như đã xem
+  const stateKey = () => 'bn.noticeState.' + ((S.user && S.user.username) || '');
   const seenAt = () => { try { return localStorage.getItem(SEEN_KEY) || ''; } catch (e) { return ''; } };
+  const loadState = () => {
+    try { const o = JSON.parse(localStorage.getItem(stateKey()) || '{}'); return { seen: new Set(o.seen || []), hidden: new Set(o.hidden || []) }; } catch (e) { return { seen: new Set(), hidden: new Set() }; }
+  };
+  const saveState = (st) => {
+    try { localStorage.setItem(stateKey(), JSON.stringify({ seen: [...st.seen].slice(-400), hidden: [...st.hidden].slice(-400) })); } catch (e) { /* bỏ qua */ }
+  };
   function certNotices(data) {
     const list = (data.notices || []).filter((n) => n.kind === 'cert');
     if (!list.length) return [];
-    const seen = seenAt();
-    const fresh = list.filter((n) => n.at > seen);
-    const shown = (fresh.length ? fresh : list).slice(0, fresh.length ? 20 : 5);
+    const st = loadState();
+    const legacy = seenAt();
+    const isSeen = (n) => st.seen.has(n.id) || (legacy && n.at <= legacy);
+    const visible = list.filter((n) => !st.hidden.has(n.id));
+    const fresh = visible.filter((n) => !isSeen(n));
+    const read = visible.filter(isSeen);
+    const hiddenCount = list.length - visible.length;
+    const update = (fn) => { fn(st); saveState(st); App.render(); };
     const when = (iso) => { const d = new Date(iso); return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
-    const open = (id) => { App.go('crew'); setTimeout(() => Views.crew.open && Views.crew.open(id), 0); };
+    const open = (n) => { st.seen.add(n.id); saveState(st); App.go('crew'); setTimeout(() => Views.crew.open && Views.crew.open(n.personId), 0); };
+    const row = (n, isFresh) => h('li', { 'data-notice': n.id, class: isFresh ? 'fresh' : 'read' },
+      h('span', null, h('strong', null, n.personName), ` (${n.boatName || 'chưa phân tàu'}) · ${n.certType || 'bằng cấp'} · ${when(n.at)} · ${n.by}`,
+        h('small', { class: 'muted block' }, n.changes.join('; '))),
+      h('span.notice-btns', null,
+        S.user.role === 'manager' && !n.personId ? null : button('Xem hồ sơ', () => open(n), '', { 'data-notice-open': n.id }),
+        isFresh ? button('Đã xem', () => update((x) => x.seen.add(n.id)), 'ghost', { 'data-notice-seen': n.id }) : button('Ẩn', () => update((x) => x.hidden.add(n.id)), 'ghost', { 'data-notice-hide': n.id })));
     return [card('Thông báo bằng cấp', fresh.length ? `${fresh.length} mới` : 'Không có thông báo mới',
-      h('ul.todo', { id: 'certNotices' }, shown.map((n) => h('li', { 'data-notice': n.id, class: n.at > seen ? 'fresh' : '' },
-        h('span', null, h('strong', null, n.personName), ` (${n.boatName || 'chưa phân tàu'}) · ${n.certType || 'bằng cấp'} · ${when(n.at)} · ${n.by}`,
-          h('small', { class: 'muted block' }, n.changes.join('; '))),
-        S.user.role === 'manager' && !n.personId ? null : button('Xem hồ sơ', () => open(n.personId))))),
-      fresh.length ? button('Đánh dấu đã xem', () => { try { localStorage.setItem(SEEN_KEY, list[0].at); } catch (e) { /* bỏ qua */ } App.render(); }, 'ghost', { id: 'noticeSeen' }) : null)];
+      fresh.length ? h('ul.todo', { id: 'certNotices' }, fresh.slice(0, 30).map((n) => row(n, true))) : h('p.muted', { id: 'certNotices' }, read.length ? 'Đã xem hết. Thông báo cũ nằm ở mục "Đã xem" bên dưới.' : 'Không có thông báo nào đang hiện.'),
+      fresh.length ? button('Đánh dấu đã xem tất cả', () => update((x) => fresh.forEach((n) => x.seen.add(n.id))), 'ghost', { id: 'noticeSeen' }) : null,
+      read.length ? h('details.notice-read', { id: 'noticeRead', open: !fresh.length }, h('summary', null, `Đã xem (${read.length})`),
+        h('ul.todo', null, read.slice(0, 30).map((n) => row(n, false))),
+        button('Ẩn tất cả đã xem', () => update((x) => read.forEach((n) => x.hidden.add(n.id))), 'ghost', { id: 'noticeHideRead' })) : null,
+      hiddenCount ? button(`Hiện lại ${hiddenCount} thông báo đã ẩn`, () => update((x) => x.hidden.clear()), 'ghost', { id: 'noticeShowHidden' }) : null)];
   }
 
   /* Quản trị, Điều hành, Quản lý. */
