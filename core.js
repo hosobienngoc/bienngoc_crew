@@ -450,6 +450,35 @@
     return trip;
   }
 
+  /* Ngày trong tháng chưa có danh sách đi tàu nhưng bảng công đã có người mã NĐ: lập sẵn danh sách NHÁP theo tàu của từng người.
+     Tàu nào không có ai NĐ thì không chọn (tàu đỗ). Ngày không ai NĐ thì bỏ qua. */
+  function tripsFromSheet(data, month) {
+    const trips = indexBy(data.trips);
+    const crewById = indexBy(data.crew);
+    const boatIds = new Set(data.boats.map((b) => b.id));
+    const byDate = Object.create(null);
+    for (const a of data.adjust) {
+      if (a.code !== 'NĐ' || !String(a.date).startsWith(month + '-') || trips[a.date]) continue;
+      (byDate[a.date] = byDate[a.date] || []).push(a.personId);
+    }
+    const out = [];
+    const skipped = [];
+    for (const date of Object.keys(byDate).sort()) {
+      const crewOf = Object.create(null);
+      for (const pid of byDate[date]) {
+        const p = crewById[pid];
+        if (!p || !isBoatCrew(p) || !boatIds.has(p.boatId)) { skipped.push({ date, personId: pid }); continue; }
+        (crewOf[p.boatId] = crewOf[p.boatId] || []).push(p);
+      }
+      const selected = data.boats.map((b) => b.id).filter((id) => crewOf[id]);
+      if (!selected.length) continue;
+      const boats = {};
+      for (const b of data.boats) boats[b.id] = Object.assign({}, TRIP_DEFAULTS, { crew: (crewOf[b.id] || []).sort(byOrder).map((p) => ({ id: p.id, role: primaryRole(p) || 'Phục vụ' })) });
+      out.push({ id: date, selected, boats, locked: false });
+    }
+    return { trips: out, skipped };
+  }
+
   function sortMembers(members, crewById) {
     const rank = (m) => {
       const i = REPORT_ROLES.indexOf(normRole(m.role));
@@ -807,12 +836,12 @@
     return r;
   }
 
-  const BUILD = '1.39.0';
+  const BUILD = '1.40.0';
   const api = { BUILD, WORK_ATT_CODES, congOf, congText, fmtCong, attTotals, planCompare, PLAN_STATUS, PLAN_MAX_DEFAULT, planMax, isCook, planPeople, planCheck, tickets, tripTotal, matchRoster, roleFromText,
     ROLE_NAMES, REPORT_ROLES, BUILTIN_ROLES, applyRoles, DEFAULT_AREAS, AREAS, applyAreas, areaOf, isBoatCrew, parseCode, formatCode, maxCode, nextEmployeeCode, DEPARTMENTS, LEAVE_TYPES, ATT_CODES, LEAVE_ATT_CODES, STATUS, EMPLOYMENT, TRIP_DEFAULTS, P_LIMIT_DEFAULT,
     clone, pad, todayISO, addDays, monthDays, viDate, weekday, toISO, daysUntil, checkCrew, OFFBOARD, CONTRACT_TYPES, seniority, seniorityText, milestone, contractIssues, offboarding, normRole, splitRoles, qualifications, primaryRole,
     certFor, memberCert, covers, leaveOn, isWorking, employedOn, setForced, inProbation, isParked, byName, byOrder, newTrip, sortMembers, indexBy, tripIssues,
-    attendanceIndex, sheetPeople, sheetOverride, attendanceCode, sortPeople, applyOp, opTarget,
+    attendanceIndex, tripsFromSheet, sheetPeople, sheetOverride, attendanceCode, sortPeople, applyOp, opTarget,
   };
   root.Core = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

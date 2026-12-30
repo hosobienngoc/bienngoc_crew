@@ -424,8 +424,22 @@
 
     /* Nhân sự của bảng: thêm người từ tàu khác, bỏ người không còn thuộc bảng (dùng chung với Bảng công). */
     const addBox = h('div.toolbar.pe-add', { id: 'peAddBox' });
+    async function tripsFromSheetDialog() {
+      const r = C.tripsFromSheet(S.view, st.month);
+      if (!r.trips.length) return toast(`Tháng ${st.month.slice(5)}/${st.month.slice(0, 4)}: không có ngày nào cần lập (ngày đã có danh sách thì giữ nguyên; ngày chưa có thì cần ít nhất một người mã NĐ đã ghi vào bảng công).`, 'warn');
+      const boatName = (id) => (boats.find((b) => b.id === id) || {}).name || id;
+      const rows = r.trips.map((t) => h('tr', null, h('td', null, t.id.slice(8) + '/' + t.id.slice(5, 7)),
+        h('td', null, t.selected.map((id) => `${boatName(id)}: ${t.boats[id].crew.length} người`).join(' · '))));
+      const msg = h('div', null,
+        h('p', null, `Có ${r.trips.length} ngày chưa có danh sách đi tàu nhưng đã có công NĐ trong bảng công. Máy sẽ lập danh sách NHÁP cho các ngày này (chưa chốt, chưa có số khách/giờ/tuyến; bạn vào "Lập danh sách ngày" để bổ sung và chốt). Công đã nhập giữ nguyên.`),
+        h('div.table-wrap', null, h('table.table', null, h('thead', null, h('tr', null, h('th', null, 'Ngày'), h('th', null, 'Tàu đi và số người'))), h('tbody', null, rows))),
+        r.skipped.length ? h('p.muted', null, `${r.skipped.length} dòng NĐ bị bỏ qua vì người đó không thuộc tàu nào.`) : null);
+      if (!(await confirmBox('Lập danh sách ngày từ bảng công', msg, 'Lập danh sách nháp'))) return;
+      await Store.change(r.trips.map((t) => ({ type: 'trip.save', record: t })));
+      toast(`Đã lập ${r.trips.length} danh sách nháp.`, 'ok');
+    }
     function drawAdd() {
-      addBox.replaceChildren(button('👥 Nhân sự bảng', () => Views.attendance.sheetDialog(st.month, st.boat, build), '', { id: 'peSheet', title: 'Thêm người từ tàu khác, bỏ người không còn thuộc bảng, hoặc đổi vị trí (▲▼) trong tháng này' }));
+      addBox.replaceChildren(button('📋 Lập danh sách ngày từ bảng công', tripsFromSheetDialog, '', { id: 'peTrips', title: 'Với những ngày trong tháng chưa có danh sách đi tàu: lập danh sách nháp từ những người có mã NĐ trong bảng công' }), button('👥 Nhân sự bảng', () => Views.attendance.sheetDialog(st.month, st.boat, build), '', { id: 'peSheet', title: 'Thêm người từ tàu khác, bỏ người không còn thuộc bảng, hoặc đổi vị trí (▲▼) trong tháng này' }));
     }
 
     const help = h('p.muted.pe-help', null, 'Mẹo: chụp bảng giấy thẳng từ trên xuống, đủ sáng, giấy phẳng thì ảnh rõ hơn. Cách nhập: chọn cọ phổ biến nhất (thường NĐ), bấm "Điền các ô trống", rồi chỉ sửa các ô khác trên giấy. Hoặc chọn một "cọ" rồi bấm hoặc rê chuột lên các ô (bấm tiêu đề ngày hoặc tên để điền cả cột, cả hàng). Hoặc bấm một ô rồi gõ phím: ',
