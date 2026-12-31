@@ -88,6 +88,11 @@
       if (S.from && m + '-01' < S.from && S.online) Store.sync(m + '-01');
       App.render();
     };
+    const needYear = () => {
+      const from = month.slice(0, 4) + '-01-01';
+      return S.from && S.from > from && S.online ? from : '';
+    };
+    if (yearView && needYear()) Store.sync(needYear());
     const boats = S.view.boats.slice().sort((a, b) => (a.order || 0) - (b.order || 0));
     const editable = App.canEdit();
     root.append(h('div.plan-bar', null,
@@ -98,8 +103,12 @@
         button('›', () => go(shift(month, yearView ? 12 : 1)), '', { 'aria-label': 'Sau', id: 'gNext' })),
       h('div.plan-tools', null,
         button(yearView ? 'Xem theo tháng' : 'Xem cả năm', () => { yearView = !yearView; App.render(); }, '', { id: 'gToggle' }),
-        button(`Xuất Excel năm ${month.slice(0, 4)}`, async () => download(await Excel.guests(S.view, month.slice(0, 4)), `SoKhach_${month.slice(0, 4)}.xlsx`), '', { id: 'gExcel' }))));
+        button(`Xuất Excel năm ${month.slice(0, 4)}`, async () => {
+          if (needYear()) await Store.sync(needYear());
+          download(await Excel.guests(S.view, month.slice(0, 4)), `SoKhach_${month.slice(0, 4)}.xlsx`);
+        }, '', { id: 'gExcel' }))));
     root.append(h('p.muted', null, 'Chỉ tính các ngày đã chốt danh sách. Ngày chưa có số khách để trống và được bỏ qua (không tính là 0). ' + (editable && !yearView ? 'Nhập hoặc sửa số khách ngay trong bảng; ô trống nghĩa là chưa có số liệu.' : '')));
+    if (S.archivedBefore && month + '-01' < S.archivedBefore) root.append(h('p.note.warn', { id: 'gArchived' }, `Dữ liệu trước tháng ${S.archivedBefore.slice(0, 7)} đã chuyển sang file "Lưu trữ" theo năm (xem trong Quản trị), nên không có trong bảng này.`));
     if (S.from && month + '-01' < S.from && !S.online) root.append(h('p.note.warn', null, 'Dữ liệu tháng này chưa được tải. Kết nối mạng rồi chọn lại.'));
     root.append(yearView ? yearTable(boats) : monthTable(boats, editable));
   };

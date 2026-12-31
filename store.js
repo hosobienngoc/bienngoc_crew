@@ -36,7 +36,7 @@
   const emptyData = () => ({ boats: [], crew: [], trips: [], leaves: [], adjust: [], settings: [], images: [], rosters: [], plans: [], contracts: [], notices: [], proposals: [] });
   const isUpload = (o) => o.type === 'image.upload' || o.type === 'roster.upload';
   const state = {
-    user: null, token: '', base: emptyData(), view: emptyData(), rev: -1, stamp: '', from: '',
+    user: null, token: '', base: emptyData(), view: emptyData(), rev: -1, stamp: '', from: '', tv: null, asOf: '', archivedBefore: '',
     outbox: [], online: navigator.onLine, syncing: false, lastSync: 0, error: '', version: 0,
   };
   const listeners = [];
@@ -94,7 +94,7 @@
   }
   async function saveData() {
     const key = ukey(state.user.username);
-    await kv.set('data:' + key, { base: state.base, rev: state.rev, stamp: state.stamp, from: state.from });
+    await kv.set('data:' + key, { base: state.base, rev: state.rev, stamp: state.stamp, from: state.from, tv: state.tv, asOf: state.asOf, archivedBefore: state.archivedBefore });
   }
   async function saveOutbox() {
     await kv.set('outbox:' + ukey(state.user.username), state.outbox);
@@ -110,6 +110,9 @@
     state.rev = d ? d.rev : -1;
     state.stamp = d ? d.stamp : '';
     state.from = d ? d.from : '';
+    state.tv = d ? d.tv || null : null;
+    state.asOf = d ? d.asOf || '' : '';
+    state.archivedBefore = d ? d.archivedBefore || '' : '';
     state.outbox = (await kv.get('outbox:' + key)) || [];
     state.outbox.forEach((o) => o.status === 'sending' && (o.status = 'queued'));
     state.error = '';
@@ -167,7 +170,7 @@
       await saveProfile({ token: '', locked: true });
     }
     await kv.del('current');
-    Object.assign(state, { user: null, token: '', base: emptyData(), view: emptyData(), outbox: [], rev: -1, stamp: '', from: '' });
+    Object.assign(state, { user: null, token: '', base: emptyData(), view: emptyData(), outbox: [], rev: -1, stamp: '', from: '', tv: null, asOf: '', archivedBefore: '' });
     emit('logout');
   }
 
@@ -373,14 +376,44 @@
     }
   }
 
+  /* Ghép phần máy chủ gửi về vào dữ liệu đã có: bảng không đổi giữ nguyên, chuyến và công sửa chỉ nhận phần thay đổi. */
+  function mergePull(res, full) {
+    const base = full ? emptyData() : Object.assign(emptyData(), state.base);
+    const data = res.data || {};
+    for (const k of Object.keys(data)) base[k] = data[k];
+    const d = res.delta || {};
+    const from = res.from;
+    const byId = (list) => new Map((list || []).map((x) => [x.id, x]));
+    if (d.trips) {
+      const m = byId(base.trips);
+      d.trips.gone.forEach((id) => m.delete(id));
+      d.trips.set.forEach((t) => m.set(t.id, t));
+      base.trips = [...m.values()].filter((t) => t.id >= from);
+      const touched = new Set(d.trips.touched || []);
+      base.parked = (base.parked || []).filter((id) => !touched.has(id) && id >= from).concat(d.trips.parked || []);
+    }
+    if (d.adjust) {
+      const m = byId(base.adjust);
+      d.adjust.gone.forEach((id) => m.delete(id));
+      d.adjust.set.forEach((a) => m.set(a.id, a));
+      base.adjust = [...m.values()].filter((a) => a.date >= from);
+    }
+    return base;
+  }
+
   async function pull(from) {
-    const res = await call('pull', { rev: from ? -1 : state.rev, stamp: state.stamp, from: from || state.from || undefined });
+    const res = await call('pull', { rev: from ? -1 : state.rev, stamp: state.stamp, from: from || state.from || undefined, tv: from ? undefined : state.tv || undefined, since: from ? undefined : state.asOf || undefined });
     state.user = res.user;
     state.rev = res.rev;
     state.stamp = res.stamp;
     if (!res.unchanged) {
-      state.base = res.data;
+      // Chỉ ghép gia tăng khi máy chủ báo đúng là gia tăng (có "tv" gửi lên và cùng phạm vi); ngược lại nhận bản đầy đủ.
+      const incremental = !!(res.keep && res.keep.length) || !!(res.delta && Object.keys(res.delta).length);
+      state.base = mergePull(res, !incremental);
       state.from = res.from;
+      state.tv = res.tv || null;
+      state.asOf = res.asOf || '';
+      state.archivedBefore = res.archivedBefore || '';
       rebuild();
       return true;
     }

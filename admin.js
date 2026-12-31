@@ -287,6 +287,63 @@
         h('span.badge', { class: list.length ? 'bad' : 'ok' }, list.length ? String(list.length) : 'Ổn')))));
   }
 
+
+  /* Tốc độ và lưu trữ: đo trước khi tối ưu; chuyển dữ liệu cũ sang file Sheet "Lưu trữ 20xx". */
+  let speedOpen = false;
+  let archive = null;
+  const ACTION_NAMES = { pull: 'Tải dữ liệu', push: 'Lưu thay đổi', login: 'Đăng nhập', 'image.upload': 'Gửi ảnh', 'roster.upload': 'Gửi ảnh danh bạ', 'roster.read': 'Đọc ảnh danh bạ', 'archive.run': 'Lưu trữ' };
+  async function archiveLoad() {
+    archive = { loading: true };
+    try { archive = await Store.call('archive.info'); } catch (e) { archive = { error: e.message }; }
+    App.render();
+  }
+  const fmtMs = (n) => (n >= 1000 ? (n / 1000).toFixed(1).replace('.', ',') + ' giây' : Math.round(n) + ' ms');
+  function speedCard() {
+    if (!health) healthLoad();
+    if (!archive) archiveLoad();
+    const perf = health && health.perf;
+    const hit = perf ? perf.limits.filter((x) => x.hit).length : 0;
+    const limitValue = (x) => (x.unit === 'ms' ? fmtMs(x.value) : x.value.toLocaleString('vi-VN') + ' ' + x.unit);
+    const body = !perf ? h('p.muted', null, health && health.error ? health.error : 'Đang đọc…') : h('div', null,
+      h('p.muted', null, 'Hệ thống tự đo thời gian xử lý của từng thao tác. Chỉ khi các số đo dưới đây chạm ngưỡng thì mới nên tính đến chuyển cơ sở dữ liệu; chưa chạm thì chưa cần.'),
+      h('ul.rows', { id: 'limitList' }, perf.limits.map((x) => h('li', { class: x.hit ? 'has' : '', 'data-limit': x.id },
+        h('div', null, h('strong', null, x.name), h('div.muted', null, `Hiện tại ${limitValue(x)} · ngưỡng ${x.unit === 'ms' ? fmtMs(x.limit) : x.limit.toLocaleString('vi-VN') + ' ' + x.unit}`)),
+        h('span.badge', { class: x.hit ? 'bad' : 'ok' }, x.hit ? 'Chạm ngưỡng' : 'Ổn')))),
+      h('h3.cmp-sub', null, 'Thời gian xử lý gần đây'),
+      perf.recent.length ? h('div.scroll-x', null, h('table.cmp', { id: 'perfRecent' },
+        h('thead', null, h('tr', null, h('th.left', null, 'Thao tác'), h('th.num', null, 'Số lần'), h('th.num', null, 'Trung bình'), h('th.num', null, 'Phần lớn lượt (p95)'), h('th.num', null, 'Chậm nhất'), h('th.num', null, 'Dung lượng trả về'))),
+        h('tbody', null, perf.recent.map((x) => h('tr', null, h('th.name', null, ACTION_NAMES[x.action] || x.action), h('td.num', null, String(x.count)), h('td.num', null, fmtMs(x.avg)), h('td.num', null, fmtMs(x.p95)), h('td.num', null, fmtMs(x.max)), h('td.num', null, size(x.avgBytes))))))) : h('p.muted', null, 'Chưa có số đo. Dùng ứng dụng một lúc rồi mở lại.'),
+      perf.history.length ? h('details', { id: 'perfHistory' }, h('summary', null, `Lịch sử theo ngày (${perf.history.length} dòng gần nhất)`),
+        h('div.scroll-x', null, h('table.cmp', null,
+          h('thead', null, h('tr', null, h('th.left', null, 'Ngày'), h('th.left', null, 'Thao tác'), h('th.num', null, 'Số lần'), h('th.num', null, 'Trung bình'), h('th.num', null, 'p95'), h('th.num', null, 'Chậm nhất'))),
+          h('tbody', null, perf.history.slice().reverse().map((x) => h('tr', null, h('td', null, x.day), h('td', null, ACTION_NAMES[x.action] || x.action), h('td.num', null, String(x.count)), h('td.num', null, fmtMs(x.avg)), h('td.num', null, fmtMs(x.p95)), h('td.num', null, fmtMs(x.max)))))))) : null);
+    const arch = !archive || archive.loading ? h('p.muted', null, 'Đang đọc…') : archive.error ? h('p.note.bad', null, archive.error) : (() => {
+      const years = {};
+      for (const t of Object.values(archive.plan.tables)) for (const [y, n] of Object.entries(t.years)) years[y] = (years[y] || 0) + n;
+      const pending = Object.values(years).reduce((n, x) => n + x, 0);
+      return h('div', { id: 'archiveBox' },
+        h('p.muted', null, `Bảng đang dùng chỉ giữ ${archive.info.months} tháng gần nhất (từ ${archive.plan.cut}). Chuyến và công sửa tay của thời gian trước đó được chuyển sang file Sheet riêng từng năm để chỉ xem; hệ thống tự làm việc này mỗi đêm. Bảng công trên ứng dụng chỉ xem được trong khoảng đang dùng; muốn xem năm cũ thì mở file lưu trữ.`),
+        h('p', { id: 'archivePending' }, pending ? `Đang chờ chuyển: ${pending} dòng (${Object.entries(years).map(([y, n]) => `năm ${y}: ${n}`).join(', ')}).` : 'Không có dòng nào cần chuyển.'),
+        archive.info.files.length ? h('ul.rows', { id: 'archiveFiles' }, archive.info.files.map((f) => h('li', null, h('div', null, h('strong', null, 'Lưu trữ ' + f.year)),
+          f.url ? h('a.btn', { href: f.url, target: '_blank', rel: 'noopener' }, 'Mở file') : h('span.muted', null, 'Không mở được')))) : h('p.muted', null, 'Chưa có file lưu trữ nào.'),
+        button('Lưu trữ ngay', async () => {
+          if (!(await confirmBox('Lưu trữ dữ liệu cũ', `Hệ thống sao lưu trước, rồi chuyển ${pending} dòng cũ sang file "Lưu trữ" theo năm và kiểm tra lại trước khi dọn khỏi bảng đang dùng.`, 'Lưu trữ'))) return;
+          try {
+            const r = await Store.call('archive.run');
+            toast(`Đã chuyển ${r.result.moved.trips || 0} ngày chạy tàu và ${r.result.moved.adjust || 0} dòng công sửa.`, 'ok');
+            archive = null;
+            healthLoad();
+            archiveLoad();
+          } catch (e) { toast(e.message, 'bad'); }
+        }, '', { id: 'archiveRun' }));
+    })();
+    return h('details.card', { id: 'speedCard', open: speedOpen, ontoggle: (e) => { speedOpen = e.target.open; } },
+      h('summary', null, 'Tốc độ và lưu trữ', hit ? h('span.badge.bad', null, ` ${hit} mục chạm ngưỡng`) : perf ? h('span.badge.ok', null, ' Ổn') : null),
+      body,
+      h('h3.cmp-sub', null, 'Lưu trữ theo năm'),
+      arch);
+  }
+
   function logCard() {
     const list = h('div.scroll-x');
     return h('details.card', { ontoggle: async (e) => {
@@ -524,7 +581,7 @@
     }
     // Giữ nguyên khung nạp dữ liệu khi trang vẽ lại để không mất tệp đã chọn.
     importNode = importNode || importCard();
-    root.append(usersCard(), rolesCard(), areasCard(), attCodesCard(), aiCard(), importNode, boatsCard(), notifyCard(), healthCard(), logCard());
+    root.append(usersCard(), rolesCard(), areasCard(), attCodesCard(), aiCard(), importNode, boatsCard(), notifyCard(), speedCard(), healthCard(), logCard());
   };
   Store.on((reason) => {
     if (reason === 'logout') {
