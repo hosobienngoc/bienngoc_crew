@@ -346,8 +346,7 @@
         button('›', () => go(shiftMonth(m, 1)), '', { 'aria-label': 'Tháng sau', id: 'repNext' })),
       h('div.tiles', { id: 'monthReport' },
         h('div.tile', null, h('b', { id: 'repTrips' }, String(st.trips)), h('span', null, 'Số chuyến chạy')),
-        h('div.tile', null, h('b', { id: 'repGuests' }, String(st.guests)), h('span', null, 'Số khách', st.children ? h('small', null, ` (trong đó ${st.children} trẻ em)`) : null)),
-        h('div.tile', null, h('b', { id: 'repAvg' }, String(st.avg).replace('.', ',')), h('span', null, 'Khách trung bình / chuyến'))),
+        h('div.tile', null, h('b', { id: 'repGuests' }, String(st.guests)), h('span', null, 'Số khách', st.children ? h('small', null, ` (trong đó ${st.children} trẻ em)`) : null))),
       h('p.muted', null, 'Tính theo các ngày đã chốt danh sách mà tàu chạy; số khách là số khách đăng ký.'),
       old ? h('p.note.warn', null, 'Tháng này chưa được tải. Kết nối mạng rồi chọn lại.') : null);
   }
@@ -366,6 +365,7 @@
     const index = C.attendanceIndex(data);
 
     root.append(h('h3.section', null, boat ? boat.name : 'Tàu chưa được chỉ định'));
+    if (boat) root.append(monthReport(data, boat));
     root.append(h('div.tiles', null,
       tile('today', !trip ? '—' : trip.selected.includes(S.user.boatId) ? 'Chạy' : 'Đỗ', 'Tàu hôm nay', trip ? '' : 'Chưa chốt danh sách', '', () => App.go('attendance')),
       tile('crew', crew.length, 'Thuyền viên', '', '', () => App.go('attendance')),
@@ -392,7 +392,6 @@
     root.append(mine);
     if (boat) root.append(planCard(data, today, [boat]));
 
-    if (boat) root.append(monthReport(data, boat));
     root.append(card(`Công tháng ${Number(month.slice(5))}`, 'gồm cả nghỉ đã duyệt',
       UI.kindNote('real', 'Bảng công theo thực tế.'),
       table(['Thuyền viên', 'NĐ', 'X', 'P', 'Khác'], crew.map((p) => {
