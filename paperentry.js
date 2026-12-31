@@ -10,30 +10,11 @@
   const S = Store.state;
 
   /* Ký hiệu trên bảng giấy (theo "Tiêu chí chấm công") và mã tương ứng trong hệ thống. */
-  const PALETTE = [
-    ['NĐ', 'NĐ', 'Đi ngủ đêm'],
-    ['TV', 'V1/2', 'Đi vịnh 1/2 chuyến trong ngày'],
-    ['T1', 'T1', 'Thăm vịnh tuyến 1'],
-    ['T2', 'T2', 'Thăm vịnh tuyến 2'],
-    ['TN', 'TN', 'Đi tàu ngoài (làm ở tàu khác)'],
-    ['HD', 'HD', 'Đi làm hướng dẫn viên theo điều động của công ty'],
-    ['X', 'X', 'Tàu đỗ'],
-    ['Sc', 'SC', 'Tàu đỗ để sửa chữa'],
-    ['LĐ', 'LĐ', 'Tàu lên đà'],
-    ['BA', 'BA', 'Chống bão'],
-    ['H', 'H', 'Công ty cử đi học, họp'],
-    ['KP', 'KP', 'Nghỉ không phép'],
-    ['TS', 'TS', 'Nghỉ thai sản'],
-    ['P', 'P', 'Nghỉ phép định kỳ trong tháng'],
-    ['PN', 'PN', 'Nghỉ phép năm'],
-    ['BU', 'BU', 'Nghỉ bù'],
-    ['Ô', 'Ô', 'Nghỉ ốm'],
-    ['RC', 'R', 'Nghỉ việc riêng có lương'],
-    ['RO', 'RO', 'Nghỉ việc riêng không lương'],
-    ['-', '-', 'Không xác định (không đọc được trên giấy): không ghi vào hệ thống, giữ nguyên công hiện có'],
-  ];
+  /* Cọ lấy từ bảng mã chính (Core.ATT_CODES) để luôn đồng nhất; thêm "-" cho ô không đọc được. */
+  const PALETTE = [...C.ATT_CODES.map(([code, name]) => [code, C.PAPER_LABEL[code] || code, name.replace(/ \([A-Z0-9\/]+ trên giấy\)$/, '')]),
+    ['-', '-', 'Không xác định (không đọc được trên giấy): không ghi vào hệ thống, giữ nguyên công hiện có']];
   /* Phím tắt khi đang chọn một ô. */
-  const KEYS = { n: 'NĐ', v: 'TV', '1': 'T1', '2': 'T2', x: 'X', s: 'Sc', l: 'LĐ', b: 'BA', h: 'H', k: 'KP', t: 'TS', p: 'P', o: 'Ô', r: 'RC', e: 'RO', g: 'TN', d: 'HD', a: 'PN', u: 'BU', '-': '-' };
+  const KEYS = { n: 'NĐ', v: 'TV', '1': 'T1', '2': 'T2', x: 'X', s: 'Sc', l: 'LĐ', b: 'BA', h: 'H', k: 'KP', t: 'TS', p: 'P', o: 'Ô', r: 'RC', e: 'RO', g: 'TN', d: 'HD', a: 'PN', u: 'BU', '/': '/', '-': '-' };
   const DOW = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
   const photoMax = () => Math.max(120, Math.round(window.innerHeight * 0.7));
   const photoDefault = () => Math.round(window.innerHeight * 0.3);

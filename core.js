@@ -53,28 +53,31 @@
     ['TS', 'Thai sản'],
     ['BU', 'Nghỉ bù'],
   ];
+  /* BẢNG MÃ CÔNG CHÍNH (một nơi duy nhất): [mã, ý nghĩa]. Bảng công, nhập từ giấy, xuất Excel, nhập từ Excel đều dùng bảng này. */
   const ATT_CODES = [
+    ['NĐ', 'Đi ngủ đêm'],
+    ['TV', 'Thăm vịnh trong ngày, đi Gia Luận (V1/2 trên giấy)'],
+    ['T1', 'Thăm vịnh tuyến 1'],
+    ['T2', 'Thăm vịnh tuyến 2'],
+    ['TN', 'Cử đi tàu ngoài (làm ở tàu khác)'],
     ['HD', 'Đi làm hướng dẫn viên theo điều động của công ty'],
     ['X', 'Tàu đỗ nghỉ không khách (tàu) · Đi làm (văn phòng, tổ dịch vụ)'],
     ['/', 'Làm nửa ngày (văn phòng, tổ dịch vụ) · 1/2 công'],
-    ['Sc', 'Tàu đỗ nghỉ do hỏng hóc phải sửa chữa'],
-    ['NĐ', 'Đi ngủ đêm'],
-    ['TV', 'Thăm vịnh trong ngày, đi Gia Luận'],
-    ['T1', 'Thăm vịnh tuyến 1'],
-    ['T2', 'Thăm vịnh tuyến 2'],
-    ['TN', 'Cứ đi tàu ngoài'],
+    ['Sc', 'Tàu đỗ nghỉ do hỏng hóc phải sửa chữa (SC trên giấy)'],
     ['LĐ', 'Khi tàu lên đà'],
     ['BA', 'Chống bão'],
-    ['H', 'Đi học, đi họp'],
-    ['BU', 'Nghỉ bù'],
-    ['RC', 'Nghỉ việc riêng có lương theo chế độ (Ma chay, cưới hỏi)'],
-    ['RO', 'Nghỉ việc riêng không hưởng lương (Có xin phép và được chấp nhận)'],
+    ['H', 'Đi học, đi họp (công ty cử)'],
     ['KP', 'Trốn việc, tự ý nghỉ không phép hoặc không được chấp thuận'],
-    ['Ô', 'Nghỉ ốm'],
     ['TS', 'Nghỉ thai sản'],
-    ['P', 'Nghỉ có phép'],
+    ['P', 'Nghỉ có phép (ngày nghỉ định kỳ trong tháng)'],
     ['PN', 'Nghỉ phép năm'],
+    ['BU', 'Nghỉ bù'],
+    ['Ô', 'Nghỉ ốm'],
+    ['RC', 'Nghỉ việc riêng có lương theo chế độ (Ma chay, cưới hỏi) (R trên giấy)'],
+    ['RO', 'Nghỉ việc riêng không hưởng lương (Có xin phép và được chấp nhận)'],
   ];
+  /* Chữ viết trên bảng giấy khác với mã trong hệ thống. */
+  const PAPER_LABEL = { TV: 'V1/2', Sc: 'SC', RC: 'R' };
   const LEAVE_ATT_CODES = ['PN', 'Ô', 'RO', 'RC', 'TS', 'BU', 'P', 'KP'];
   /* Cách tính công (một nơi duy nhất): mã nghỉ = 0 công; mã nửa ngày "/" = 0,5 công; mọi mã còn lại = 1 công
      (kể cả tàu đỗ X, Sc, LĐ, BA, thăm vịnh T1, T2). Mã trống (chưa có công) không tính. */
@@ -849,9 +852,9 @@
     return r;
   }
 
-  const BUILD = '1.42.1';
+  const BUILD = '1.42.2';
   const api = { BUILD, WORK_ATT_CODES, congOf, congText, fmtCong, attTotals, planCompare, PLAN_STATUS, PLAN_MAX_DEFAULT, planMax, isCook, planPeople, planCheck, tickets, tripTotal, matchRoster, roleFromText,
-    ROLE_NAMES, REPORT_ROLES, BUILTIN_ROLES, applyRoles, DEFAULT_AREAS, AREAS, applyAreas, areaOf, isBoatCrew, parseCode, formatCode, maxCode, nextEmployeeCode, DEPARTMENTS, LEAVE_TYPES, ATT_CODES, LEAVE_ATT_CODES, STATUS, EMPLOYMENT, TRIP_DEFAULTS, P_LIMIT_DEFAULT,
+    ROLE_NAMES, REPORT_ROLES, BUILTIN_ROLES, applyRoles, DEFAULT_AREAS, AREAS, applyAreas, areaOf, isBoatCrew, parseCode, formatCode, maxCode, nextEmployeeCode, DEPARTMENTS, LEAVE_TYPES, ATT_CODES, PAPER_LABEL, LEAVE_ATT_CODES, STATUS, EMPLOYMENT, TRIP_DEFAULTS, P_LIMIT_DEFAULT,
     clone, pad, todayISO, addDays, monthDays, viDate, weekday, toISO, daysUntil, checkCrew, OFFBOARD, CONTRACT_TYPES, seniority, seniorityText, milestone, contractIssues, offboarding, normRole, splitRoles, qualifications, primaryRole,
     certFor, memberCert, covers, leaveOn, isWorking, employedOn, setForced, inProbation, isParked, byName, byOrder, newTrip, sortMembers, indexBy, tripIssues,
     attendanceIndex, tripsFromSheet, boatMonthStats, sheetPeople, sheetOverride, attendanceCode, sortPeople, applyOp, opTarget,
