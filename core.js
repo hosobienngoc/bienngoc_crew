@@ -479,6 +479,19 @@
     return { trips: out, skipped };
   }
 
+  /* Số liệu một tháng của một tàu theo danh sách ĐÃ CHỐT: số chuyến (ngày tàu chạy), số khách đăng ký, trong đó trẻ em. */
+  function boatMonthStats(data, boatId, month) {
+    let trips = 0; let guests = 0; let children = 0;
+    for (const t of data.trips) {
+      if (!t.locked || !String(t.id).startsWith(month + '-') || !(t.selected || []).includes(boatId)) continue;
+      const b = (t.boats || {})[boatId] || {};
+      trips++;
+      guests += Number(b.guests) || 0;
+      children += Number(b.children) || 0;
+    }
+    return { trips, guests, children, avg: trips ? Math.round((guests / trips) * 10) / 10 : 0 };
+  }
+
   function sortMembers(members, crewById) {
     const rank = (m) => {
       const i = REPORT_ROLES.indexOf(normRole(m.role));
@@ -836,12 +849,12 @@
     return r;
   }
 
-  const BUILD = '1.40.0';
+  const BUILD = '1.41.0';
   const api = { BUILD, WORK_ATT_CODES, congOf, congText, fmtCong, attTotals, planCompare, PLAN_STATUS, PLAN_MAX_DEFAULT, planMax, isCook, planPeople, planCheck, tickets, tripTotal, matchRoster, roleFromText,
     ROLE_NAMES, REPORT_ROLES, BUILTIN_ROLES, applyRoles, DEFAULT_AREAS, AREAS, applyAreas, areaOf, isBoatCrew, parseCode, formatCode, maxCode, nextEmployeeCode, DEPARTMENTS, LEAVE_TYPES, ATT_CODES, LEAVE_ATT_CODES, STATUS, EMPLOYMENT, TRIP_DEFAULTS, P_LIMIT_DEFAULT,
     clone, pad, todayISO, addDays, monthDays, viDate, weekday, toISO, daysUntil, checkCrew, OFFBOARD, CONTRACT_TYPES, seniority, seniorityText, milestone, contractIssues, offboarding, normRole, splitRoles, qualifications, primaryRole,
     certFor, memberCert, covers, leaveOn, isWorking, employedOn, setForced, inProbation, isParked, byName, byOrder, newTrip, sortMembers, indexBy, tripIssues,
-    attendanceIndex, tripsFromSheet, sheetPeople, sheetOverride, attendanceCode, sortPeople, applyOp, opTarget,
+    attendanceIndex, tripsFromSheet, boatMonthStats, sheetPeople, sheetOverride, attendanceCode, sortPeople, applyOp, opTarget,
   };
   root.Core = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

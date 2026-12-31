@@ -325,6 +325,32 @@
   }
 
   /* Nhân viên tàu: chỉ số của tàu được chỉ định. */
+  let reportMonth = '';
+  const shiftMonth = (m, n) => { const d = new Date(Date.UTC(Number(m.slice(0, 4)), Number(m.slice(5)) - 1 + n, 1)); return d.toISOString().slice(0, 7); };
+  /* Báo cáo số liệu theo tháng của tàu: số chuyến và số khách (từ các danh sách ngày đã chốt). */
+  function monthReport(data, boat) {
+    if (!reportMonth) reportMonth = C.todayISO().slice(0, 7);
+    const m = reportMonth;
+    const go = (x) => {
+      if (!/^\d{4}-\d{2}$/.test(x)) return;
+      reportMonth = x;
+      if (S.from && x + '-01' < S.from && S.online) Store.sync(x + '-01');
+      App.render();
+    };
+    const st = C.boatMonthStats(data, boat.id, m);
+    const old = S.from && m + '-01' < S.from;
+    return card('Báo cáo tháng', boat.name,
+      h('div.plan-nav', null,
+        button('‹', () => go(shiftMonth(m, -1)), '', { 'aria-label': 'Tháng trước', id: 'repPrev' }),
+        h('input', { type: 'month', value: m, id: 'repMonth', 'aria-label': 'Tháng báo cáo', onchange: (e) => go(e.target.value) }),
+        button('›', () => go(shiftMonth(m, 1)), '', { 'aria-label': 'Tháng sau', id: 'repNext' })),
+      h('div.tiles', { id: 'monthReport' },
+        h('div.tile', null, h('b', { id: 'repTrips' }, String(st.trips)), h('span', null, 'Số chuyến chạy')),
+        h('div.tile', null, h('b', { id: 'repGuests' }, String(st.guests)), h('span', null, 'Số khách', st.children ? h('small', null, ` (trong đó ${st.children} trẻ em)`) : null)),
+        h('div.tile', null, h('b', { id: 'repAvg' }, String(st.avg).replace('.', ',')), h('span', null, 'Khách trung bình / chuyến'))),
+      h('p.muted', null, 'Tính theo các ngày đã chốt danh sách mà tàu chạy; số khách là số khách đăng ký.'),
+      old ? h('p.note.warn', null, 'Tháng này chưa được tải. Kết nối mạng rồi chọn lại.') : null);
+  }
   function staffBoard(root, data, today) {
     const boat = data.boats.find((b) => b.id === S.user.boatId);
     const crew = C.sortPeople(data.crew.filter((p) => p.boatId === S.user.boatId && C.isWorking(p)), data.boats);
@@ -366,6 +392,7 @@
     root.append(mine);
     if (boat) root.append(planCard(data, today, [boat]));
 
+    if (boat) root.append(monthReport(data, boat));
     root.append(card(`Công tháng ${Number(month.slice(5))}`, 'gồm cả nghỉ đã duyệt',
       UI.kindNote('real', 'Bảng công theo thực tế.'),
       table(['Thuyền viên', 'NĐ', 'X', 'P', 'Khác'], crew.map((p) => {
