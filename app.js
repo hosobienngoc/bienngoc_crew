@@ -3,7 +3,7 @@
   'use strict';
   const { h, button, field, toast, modal, confirmBox } = UI;
   const C = Core;
-  const APP_BUILD = '1.46.1';
+  const APP_BUILD = '1.46.2';
 
   /* Các tệp của ứng dụng phải cùng một phiên bản. Nếu trình duyệt còn giữ tệp cũ (hoặc tải lên GitHub thiếu tệp),
      báo rõ và cho tải lại bản mới thay vì để trang lỗi khó hiểu. */
@@ -74,7 +74,7 @@
   /* Vẽ lại nhưng giữ ô đang nhập và vị trí cuộn. */
   function renderNow() {
     const root = document.getElementById('app');
-    root.classList.remove('shell', 'side-min', 'side-off');
+    root.classList.remove('shell', 'side-min');
     if (!S.user) return renderLogin(root);
     if (S.user.mustChange) return renderForcedChange(root);
     Core.applyRoles(S.view && S.view.settings);
@@ -116,7 +116,7 @@
     navKids.push(h('button', { type: 'button', id: 'navMore', class: 'more' + (extra.some((m) => m.id === app.page) || app.moreOpen ? ' active' : ''), 'aria-expanded': String(!!app.moreOpen), onclick: () => { app.moreOpen = !app.moreOpen; scheduleRender(); } },
       h('i', { 'aria-hidden': 'true' }, '☰'), h('span.short', null, 'Thêm'), moreCount ? h('b.count', null, moreCount) : null));
     navKids.push(h('button', { type: 'button', id: 'navCollapse', class: 'collapse', title: 'Thu gọn hoặc mở rộng thanh chức năng', 'aria-label': 'Thu gọn hoặc mở rộng thanh chức năng', onclick: toggleSide },
-      h('i', { 'aria-hidden': 'true' }, sideMin() ? '»' : '«'), h('span.full', null, 'Thu gọn')));
+      h('i', { 'aria-hidden': 'true' }, sideMin() ? '»' : '«'), h('span.full', null, 'Thu gọn menu')));
     const nav = h('nav.tabs', null, navKids);
     let sheet = null;
     if (app.moreOpen && extra.length) {
@@ -135,7 +135,6 @@
     root.replaceChildren(...[header(), nav, problems(), main, sheet].filter(Boolean));
     root.classList.add('shell');
     root.classList.toggle('side-min', sideMin());
-    root.classList.toggle('side-off', sideMode() === 'off');
     try {
       applyPrefs(app.page);
       Views[app.page](main);
@@ -165,20 +164,11 @@
     window.scrollTo(0, y);
   }
 
-  /* Thanh chức năng bên trái có 3 trạng thái: đầy đủ (max), chỉ biểu tượng (min), ẩn hẳn (off). */
-  const sideMode = () => { try { return localStorage.getItem('bn.side') || 'max'; } catch (e) { return 'max'; } };
-  const sideMin = () => sideMode() === 'min';
-  const setSide = (v) => {
-    try { localStorage.setItem('bn.side', v); } catch (e) { /* bỏ qua */ }
+  /* Thanh chức năng bên trái có 2 trạng thái: đầy đủ (max) và thu gọn chỉ còn biểu tượng (min). */
+  const sideMin = () => { try { return localStorage.getItem('bn.side') === 'min'; } catch (e) { return false; } };
+  function toggleSide() {
+    try { localStorage.setItem('bn.side', sideMin() ? 'max' : 'min'); } catch (e) { /* bỏ qua */ }
     scheduleRender();
-  };
-  function toggleSide() { setSide(sideMin() ? 'max' : 'min'); }
-  function toggleSideOff() {
-    if (sideMode() === 'off') setSide((() => { try { return localStorage.getItem('bn.side.prev') || 'max'; } catch (e) { return 'max'; } })());
-    else {
-      try { localStorage.setItem('bn.side.prev', sideMode()); } catch (e) { /* bỏ qua */ }
-      setSide('off');
-    }
   }
   const pendingCount = () => S.view.leaves.filter((l) => l.status === 'pending').length;
 
@@ -202,7 +192,6 @@
   function header() {
     const [text, tone] = statusText();
     return h('header.top', null,
-      h('button.side-toggle', { type: 'button', id: 'sideToggle', title: 'Ẩn hoặc hiện thanh chức năng', 'aria-label': 'Ẩn hoặc hiện thanh chức năng', 'aria-expanded': String(sideMode() !== 'off'), onclick: toggleSideOff }, '☰'),
       h('div.brand', null, h('img', { src: 'mark.png', alt: '', width: '34', height: '30' }), h('span', null, h('strong', null, 'BIEN NGOC'), h('small', null, 'CRUISES · HALONG BAY'))),
       h('button.sync', { type: 'button', id: 'syncStatus', class: tone, onclick: () => (S.token ? Store.sync() : relogin()), title: 'Bấm để đồng bộ ngay' }, text),
       h('button.textsize', { type: 'button', id: 'bigText', 'aria-label': 'Chữ to', title: 'Chữ to / chữ thường', onclick: toggleBigText }, 'Aa'),
