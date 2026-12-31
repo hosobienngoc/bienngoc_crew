@@ -142,6 +142,7 @@
       edit && lastEdit && filter.mode === 'cells' ? button(`↶ Hoàn tác lần sửa vừa rồi (${lastEdit.count} ô)`, () => { const ops = lastEdit.ops; lastEdit = null; Store.change(ops); toast('Đã hoàn tác.', 'ok'); }, '', { id: 'attUndo' }) : null,
       edit && oneBoat && filter.mode === 'cells' ? button('👥 Nhân sự bảng công', () => sheetDialog(filter.month, filter.boat), '', { id: 'attSheet' }) : null,
       S.user.role === 'admin' && filter.mode === 'cells' ? button('Nhập từ bảng giấy', () => PaperEntry.open({ month: filter.month, boat: filter.boat }), '', { id: 'attPaper' }) : null,
+      S.user.role === 'admin' && filter.mode === 'cells' ? button('Cập nhật từ Excel', () => CongImport.open(), '', { id: 'attImport', title: 'Cập nhật chuyến và công của tháng từ bảng chấm công Excel của công ty' }) : null,
       staff ? null : button('Xuất Excel', async () => {
         if (filter.mode === 'roles') return exportRoles();
         try {
