@@ -83,11 +83,16 @@
       if (!p) { warnings.push(`Dòng ${r.line} (${r.name}): chưa ghép với người nào, bỏ qua.`); continue; }
       people.push({ p, boatId: map.boats[r.boatLabel] || '', codes: r.codes, line: r.line });
     }
-    // Chuyến: ngày nào chưa có danh sách thì lập (đã chốt) từ người mang mã NĐ/TV/T1/T2.
+    // Chuyến: theo tệp, lập mới hoặc sửa lại danh sách của từng ngày có dữ liệu.
+    // Tàu có trong tệp: chạy khi có người mã NĐ/TV/T1/T2, danh sách là những người đó; tàu không có người chạy thì đỗ.
+    // Người có tên trong tệp nhưng mã khác (nghỉ, đỗ…) bị bỏ khỏi danh sách. Tàu và người không có trong tệp giữ nguyên.
     const existing = C.indexBy(data.trips);
+    const fileBoats = new Set(Object.values(map.boats).filter(Boolean));
+    const inFile = new Set(people.map((x) => x.p.id));
     const trips = [];
+    let created = 0;
+    let changed = 0;
     for (const date of days) {
-      if (existing[date]) continue;
       const d = Number(date.slice(8));
       const crewOf = Object.create(null);
       let any = false;
@@ -97,13 +102,33 @@
         if (RUN.includes(x.codes[d]) && x.boatId) (crewOf[x.boatId] = crewOf[x.boatId] || []).push(x.p);
       }
       if (!any) continue;
-      const selected = data.boats.map((b) => b.id).filter((id) => crewOf[id]);
+      const old = existing[date];
+      const selected = [];
       const boats = {};
-      for (const b of data.boats) boats[b.id] = Object.assign({}, C.TRIP_DEFAULTS, { crew: (crewOf[b.id] || []).sort(C.byOrder || (() => 0)).map((p) => ({ id: p.id, role: C.primaryRole(p) || 'Phục vụ' })) });
-      trips.push({ id: date, selected, boats, locked: true, imported: true });
+      for (const b of data.boats) {
+        const ob = old && old.boats && old.boats[b.id];
+        const kept = ob ? (ob.crew || []).filter((m) => !inFile.has(m.id)) : [];
+        if (fileBoats.has(b.id)) {
+          const crew = (crewOf[b.id] || []).sort(C.byOrder || (() => 0)).map((p) => ({ id: p.id, role: C.primaryRole(p) || 'Phục vụ' }));
+          const all = crew.concat(kept.filter((m) => !crew.some((c) => c.id === m.id)));
+          boats[b.id] = Object.assign({}, C.TRIP_DEFAULTS, ob || {}, { crew: all });
+          if (crew.length) selected.push(b.id);
+        } else {
+          boats[b.id] = Object.assign({}, C.TRIP_DEFAULTS, ob || {}, { crew: ob ? ob.crew || [] : [] });
+          if (old && old.selected.includes(b.id)) selected.push(b.id);
+        }
+      }
+      const rec = { id: date, selected, boats, locked: old ? !!old.locked : true, imported: true };
+      if (old) {
+        const same = JSON.stringify([old.selected, Object.fromEntries(data.boats.map((b) => [b.id, ((old.boats[b.id] || {}).crew || []).map((m) => m.id).sort()]))]) === JSON.stringify([rec.selected, Object.fromEntries(data.boats.map((b) => [b.id, rec.boats[b.id].crew.map((m) => m.id).sort()]))]);
+        if (same) continue;
+        changed++;
+      } else created++;
+      trips.push(rec);
     }
     // Công: chỉ ghi ô khác với công tự tính (sau khi có các chuyến mới).
-    const sim = Object.assign({}, data, { trips: data.trips.concat(trips), adjust: [] });
+    const redone = new Set(trips.map((t) => t.id));
+    const sim = Object.assign({}, data, { trips: data.trips.filter((t) => !redone.has(t.id)).concat(trips), adjust: [] });
     const idx = C.attendanceIndex(sim);
     const old = C.attendanceIndex(data).adjust;
     const adjusts = [];
@@ -127,8 +152,8 @@
     // Thống kê theo tàu
     const perBoat = {};
     for (const b of data.boats) perBoat[b.id] = { name: b.name, trips: 0 };
-    for (const t of trips) for (const id of t.selected) perBoat[id].trips++;
-    return { month, trips, adjusts, same, warnings, perBoat, skippedTrips: days.filter((d) => existing[d]).length, boatName };
+    for (const t of sim.trips) if (t.id.startsWith(month + '-')) for (const id of t.selected) perBoat[id].trips++;
+    return { month, trips, adjusts, same, warnings, perBoat, created, changed, boatName };
   }
 
   /* ---------- Giao diện ---------- */
@@ -137,6 +162,7 @@
     const S = root.Store.state;
     let data = S.view;
     const file = h('input', { type: 'file', id: 'cfFile', accept: '.xlsx' });
+    const monthIn = h('input', { type: 'month', id: 'cfMonth', 'aria-label': 'Tháng của bảng chấm công' });
     const box = h('div', { id: 'cfBox' });
     let parsed = null;
     let map = null;
@@ -158,25 +184,37 @@
         need.length ? h('div.stack', { id: 'cfPeople' }, need.map((r) => h('label.inline', null, `${r.name} (tàu ${r.boatLabel}) → `, select({ 'data-cf-line': String(r.line), onchange: (e) => { map.people[r.line] = e.target.value; draw(); } }, peopleOpts(), '')))) : null,
         h('h4', null, need.length ? '3. Xem trước' : '2. Xem trước'),
         h('ul', { id: 'cfSummary' },
-          h('li', null, `Chuyến mới sẽ lập (ngày chưa có danh sách, chốt luôn): ${p.trips.length} ngày`),
-          ...Object.values(p.perBoat).filter((x) => x.trips).map((x) => h('li', null, `${x.name}: ${x.trips} chuyến`)),
-          h('li', null, `Ngày đã có danh sách giữ nguyên: ${p.skippedTrips} ngày`),
+          h('li', null, `Danh sách ngày sẽ lập mới (ngày chưa có, chốt luôn): ${p.created} ngày`),
+          h('li', null, `Danh sách ngày có sẵn sẽ sửa lại cho khớp bảng công: ${p.changed} ngày`),
+          ...Object.values(p.perBoat).filter((x) => x.trips).map((x) => h('li', null, `${x.name}: ${x.trips} chuyến trong tháng sau khi cập nhật`)),
           h('li', null, `Ô công cần ghi/sửa: ${p.adjusts.length} (đã đúng sẵn: ${p.same})`)),
         p.warnings.length ? h('details', null, h('summary', null, `${p.warnings.length} lưu ý`), h('ul', null, p.warnings.map((w) => h('li', null, w)))) : null,
-        h('p.muted', null, 'Tệp không có số khách, giờ và tuyến nên chuyến mới có số khách để trống (0). Bạn vào "Lập danh sách ngày" để bổ sung khi cần.'));
-      apply.textContent = `Cập nhật (${p.trips.length} chuyến, ${p.adjusts.length} ô công)`;
+        h('p.muted', null, 'Tệp không có số khách, giờ và tuyến: ngày lập mới có số khách để trống (0), ngày có sẵn giữ nguyên số khách đã nhập. Bạn vào "Lập danh sách ngày" để bổ sung khi cần.'));
+      apply.textContent = `Cập nhật (${p.trips.length} danh sách ngày, ${p.adjusts.length} ô công)`;
       apply.disabled = !p.trips.length && !p.adjusts.length;
       apply.plan = p;
     }
+    async function loadMonth() {
+      if (S.from && parsed.month + '-01' < S.from && S.online) { box.replaceChildren(h('p.muted', null, 'Đang tải dữ liệu tháng này…')); try { await root.Store.sync(parsed.month + '-01'); } catch (e) { /* dùng dữ liệu đang có */ } }
+      data = S.view;
+    }
+    monthIn.addEventListener('change', async () => {
+      monthIn.dataset.manual = '1';
+      if (!parsed || !/^\d{4}-\d{2}$/.test(monthIn.value)) return;
+      parsed.month = monthIn.value;
+      await loadMonth();
+      draw();
+    });
     file.addEventListener('change', async () => {
       const f = file.files[0];
       if (!f) return;
       try {
         const sheets = await HR.readXlsx(await f.arrayBuffer());
         parsed = parse(sheets);
-        if (!parsed.month) throw Error('Không đọc được tháng từ tiêu đề bảng ("BẢNG CHẤM CÔNG THÁNG … NĂM …").');
-        if (S.from && parsed.month + '-01' < S.from && S.online) { box.replaceChildren(h('p.muted', null, 'Đang tải dữ liệu tháng này…')); try { await root.Store.sync(parsed.month + '-01'); } catch (e) { /* dùng dữ liệu đang có */ } }
-        data = S.view;
+        if (parsed.month && monthIn.dataset.manual !== '1') monthIn.value = parsed.month;
+        if (!/^\d{4}-\d{2}$/.test(monthIn.value)) { box.replaceChildren(h('p.note.warn', null, 'Không đọc được tháng từ tiêu đề bảng. Hãy chọn tháng ở ô "Tháng cập nhật" phía trên.')); return; }
+        parsed.month = monthIn.value;
+        await loadMonth();
         map = { boats: {}, people: {} };
         for (const r of parsed.rows) {
           if (!(r.boatLabel in map.boats)) map.boats[r.boatLabel] = guessBoat(r.boatLabel, data.boats);
@@ -188,7 +226,7 @@
     async function run(close) {
       const p = apply.plan;
       if (!p) return;
-      if (!(await confirmBox('Cập nhật chuyến và công', `Lập ${p.trips.length} chuyến mới và ghi ${p.adjusts.length} ô công cho tháng ${p.month.slice(5)}/${p.month.slice(0, 4)}? Có thể sửa lại từng ô trong Bảng công sau đó.`, 'Cập nhật'))) return;
+      if (!(await confirmBox('Cập nhật chuyến và công', `Lập mới ${p.created} và sửa ${p.changed} danh sách ngày, ghi ${p.adjusts.length} ô công cho tháng ${p.month.slice(5)}/${p.month.slice(0, 4)}? Có thể sửa lại từng ô trong Bảng công sau đó.`, 'Cập nhật'))) return;
       close();
       await root.Store.change(p.trips.map((t) => ({ type: 'trip.save', record: t })));
       for (let i = 0; i < p.adjusts.length; i += 200) await root.Store.change(p.adjusts.slice(i, i + 200));
@@ -196,8 +234,8 @@
       root.App.render();
     }
     modal('Cập nhật chuyến và công từ bảng chấm công Excel', h('div.stack', null,
-      h('p.muted', null, 'Chọn tệp bảng chấm công tháng của công ty (.xlsx, có cột "HỌ VÀ TÊN", "TÀU ĐI" và các ngày 1…31). Hệ thống ghép tàu và người theo tên, bạn xem trước rồi mới ghi. Tệp chỉ đọc trên máy này.'),
-      file, box),
+      h('p.muted', null, 'Chọn tệp bảng chấm công tháng của công ty (.xlsx, có cột "HỌ VÀ TÊN", "TÀU ĐI" và các ngày 1…31). Chọn đúng tháng cần cập nhật (máy tự điền theo tiêu đề tệp, bạn sửa được). Hệ thống ghép tàu và người theo tên, bạn xem trước rồi mới ghi. Danh sách ngày và công của tháng sẽ được sửa cho khớp với tệp. Tệp chỉ đọc trên máy này.'),
+      h('label.inline', null, 'Tháng cập nhật ', monthIn), file, box),
     (close) => [button('Đóng', close), (apply = button('Cập nhật', () => run(close), 'primary', { id: 'cfApply', disabled: true }))], { wide: true });
   }
 
