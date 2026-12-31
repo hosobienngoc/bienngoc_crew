@@ -3,7 +3,7 @@
   'use strict';
   const { h, button, field, toast, modal, confirmBox } = UI;
   const C = Core;
-  const APP_BUILD = '1.42.2';
+  const APP_BUILD = '1.43.0';
 
   /* Các tệp của ứng dụng phải cùng một phiên bản. Nếu trình duyệt còn giữ tệp cũ (hoặc tải lên GitHub thiếu tệp),
      báo rõ và cho tải lại bản mới thay vì để trang lỗi khó hiểu. */
@@ -69,6 +69,7 @@
     if (S.user.mustChange) return renderForcedChange(root);
     Core.applyRoles(S.view && S.view.settings);
     Core.applyAreas(S.view && S.view.settings);
+    Core.applyAttCodes(S.view && S.view.settings);
     const items = MENU.filter((m) => m.roles.includes(S.user.role));
     if (!items.some((m) => m.id === app.page)) app.page = items[0].id;
 

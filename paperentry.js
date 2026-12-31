@@ -11,7 +11,7 @@
 
   /* Ký hiệu trên bảng giấy (theo "Tiêu chí chấm công") và mã tương ứng trong hệ thống. */
   /* Cọ lấy từ bảng mã chính (Core.ATT_CODES) để luôn đồng nhất; thêm "-" cho ô không đọc được. */
-  const PALETTE = [...C.ATT_CODES.map(([code, name]) => [code, C.PAPER_LABEL[code] || code, name.replace(/ \([A-Z0-9\/]+ trên giấy\)$/, '')]),
+  const palette = () => [...C.ATT_CODES.map(([code, name]) => [code, C.PAPER_LABEL[code] || code, name.replace(/ \([A-Z0-9\/]+ trên giấy\)$/, '')]),
     ['-', '-', 'Không xác định (không đọc được trên giấy): không ghi vào hệ thống, giữ nguyên công hiện có']];
   /* Phím tắt khi đang chọn một ô. */
   const KEYS = { n: 'NĐ', v: 'TV', '1': 'T1', '2': 'T2', x: 'X', s: 'Sc', l: 'LĐ', b: 'BA', h: 'H', k: 'KP', t: 'TS', p: 'P', o: 'Ô', r: 'RC', e: 'RO', g: 'TN', d: 'HD', a: 'PN', u: 'BU', '/': '/', '-': '-' };
@@ -150,7 +150,7 @@
     function drawBrushes() {
       brushBar.replaceChildren(
         h('span.muted', null, 'Cọ:'),
-        ...PALETTE.map(([code, paper, name]) => h('button', { type: 'button', class: 'pe-brush' + (st.brush === code ? ' on' : ''), title: name, 'data-brush': code, onclick: () => setBrush(code) },
+        ...palette().map(([code, paper, name]) => h('button', { type: 'button', class: 'pe-brush' + (st.brush === code ? ' on' : ''), title: name, 'data-brush': code, onclick: () => setBrush(code) },
           h('b.code', { class: kindOf(code) }, paper))),
         h('button', { type: 'button', class: 'pe-brush auto' + (st.brush === 'AUTO' ? ' on' : ''), 'data-brush': 'AUTO', title: 'Trả ô về công hệ thống tự tính', onclick: () => setBrush('AUTO') }, 'Tự tính'));
     }
@@ -271,7 +271,7 @@
       Scan.open({
         source, rowCount: rows.length,
         people: rows.map((r) => ({ id: r.p.id, name: r.p.name })),
-        codes: PALETTE.filter((x) => x[0] !== UNK),
+        codes: palette().filter((x) => x[0] !== UNK),
         onApply: (list) => {
           let filled = 0;
           let skipped = 0;

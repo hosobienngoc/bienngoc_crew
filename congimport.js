@@ -6,12 +6,13 @@
   const HR = root.HRImport || require('./hrimport.js');
   const strip = HR.strip;
   const clean = (s) => String(s == null ? '' : s).normalize('NFC').replace(/\s+/g, ' ').trim();
-  const RUN = ['NĐ', 'TV', 'T1', 'T2']; // mã nghĩa là tàu có chạy trong ngày
   const CODE_MAP = { x: 'X', sc: 'Sc', nd: 'NĐ', tv: 'TV', t1: 'T1', t2: 'T2', tn: 'TN', ld: 'LĐ', ba: 'BA', h: 'H', b: 'BU', bu: 'BU', rc: 'RC', ro: 'RO', kp: 'KP', o: 'Ô', ts: 'TS', p: 'P', pn: 'PN', hd: 'HD', '/': '/' };
   const normCode = (v) => {
     const s = clean(v);
     if (!s) return '';
-    return CODE_MAP[strip(s).replace(/ /g, '')] || CODE_MAP[s.toLowerCase()] || '?' + s;
+    const k = strip(s).replace(/ /g, '');
+    const own = C.ATT_CODES.find(([c]) => strip(c).replace(/ /g, '') === k) || Object.keys(C.PAPER_LABEL).map((c) => [c]).find(([c]) => strip(C.PAPER_LABEL[c]).replace(/ /g, '') === k);
+    return CODE_MAP[k] || CODE_MAP[s.toLowerCase()] || (own ? own[0] : '?' + s);
   };
 
   /* Đọc sheet: tháng, danh sách dòng {name, boatLabel, codes[1..n]}. */
@@ -99,7 +100,7 @@
       for (const x of people) {
         if (!x.codes[d]) continue;
         any = true;
-        if (RUN.includes(x.codes[d]) && x.boatId) (crewOf[x.boatId] = crewOf[x.boatId] || []).push(x.p);
+        if (C.RUN_CODES.includes(x.codes[d]) && x.boatId) (crewOf[x.boatId] = crewOf[x.boatId] || []).push(x.p);
       }
       if (!any) continue;
       const old = existing[date];

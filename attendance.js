@@ -18,7 +18,8 @@
     P: 'Nghỉ có phép', PN: 'Phép năm', BU: 'Nghỉ bù', RC: 'Việc riêng có lương', TS: 'Thai sản', Ô: 'Nghỉ ốm', RO: 'Việc riêng không lương', KP: 'Không phép',
   };
   const GROUPS = { night: ['NĐ'], work: ['HD', '/', 'TV', 'T1', 'T2', 'TN', 'H'], idle: ['X', 'LĐ', 'BA'], repair: ['Sc'], rest: ['P'], leave: ['PN', 'BU', 'RC', 'TS'], sick: ['Ô'], bad: ['RO', 'KP'] };
-  const kind = (code) => (code ? 'k-' + (Object.keys(GROUPS).find((g) => GROUPS[g].includes(code)) || 'idle') : '');
+  const kind = (code) => (code ? 'k-' + (Object.keys(GROUPS).find((g) => GROUPS[g].includes(code)) || (C.LEAVE_ATT_CODES.includes(code) ? 'leave' : C.congOf(code) > 0 && !C.BASE_ATT.codes.some((x) => x[0] === code) ? 'work' : 'idle')) : '');
+  const short = (c) => SHORT[c] || ((C.ATT_CODES.find((x) => x[0] === c) || [c, c])[1] || c).slice(0, 28);
   /* Nơi làm việc của một người: tên tàu (thuyền viên) hoặc tên khu vực (văn phòng, tổ dịch vụ). */
   const place = (p) => (C.isBoatCrew(p) ? S.view.boats.find((b) => b.id === p.boatId)?.name || '' : (C.areaOf(p) || {}).name || '');
   const inFilter = (p, f) => !f || (f.startsWith('area:') ? (C.areaOf(p) || {}).id === f.slice(5) && !C.isBoatCrew(p) : C.isBoatCrew(p) && p.boatId === f);
@@ -446,7 +447,7 @@
     return h('div.calendar.colored', null,
       WEEK.map((d) => h('b', null, d)),
       Array.from({ length: leadOf(keys) }, () => h('span')),
-      keys.map((k, j) => h('button.day', { type: 'button', class: [kind(r.codes[j]), k === today ? 'today' : ''].filter(Boolean).join(' '), disabled: !edit || !C.employedOn(r.p, k) || !!(r.ext && r.ext[j]), 'aria-label': `${C.viDate(k)}: ${r.ext && r.ext[j] ? 'tàu ngoài' : SHORT[r.codes[j]] || 'chưa có công'}`, onclick: () => editOne(r.p, k, index) },
+      keys.map((k, j) => h('button.day', { type: 'button', class: [kind(r.codes[j]), k === today ? 'today' : ''].filter(Boolean).join(' '), disabled: !edit || !C.employedOn(r.p, k) || !!(r.ext && r.ext[j]), 'aria-label': `${C.viDate(k)}: ${r.ext && r.ext[j] ? 'tàu ngoài' : (r.codes[j] ? short(r.codes[j]) : 'chưa có công')}`, onclick: () => editOne(r.p, k, index) },
         h('small', null, Number(k.slice(8))), h('strong', null, r.ext && r.ext[j] ? extLabel(r.ext[j]) : r.codes[j] || ''))));
   }
 
@@ -475,7 +476,7 @@
           used.length ? bar : null,
           h('span.sum-line', { 'data-sum': r.p.id }, h('b', null, `Công ${C.fmtCong(r.work)}`), h('b', null, `Nghỉ ${r.leave}`)),
           h('span.chips', null, used.length
-            ? used.map((c) => h('span.chip', { class: c === 'P' && r.tally.P > limit ? 'over' : '' }, mark(c), h('span', null, SHORT[c] || c), h('em', null, r.tally[c])))
+            ? used.map((c) => h('span.chip', { class: c === 'P' && r.tally.P > limit ? 'over' : '' }, mark(c), h('span', null, short(c)), h('em', null, r.tally[c])))
             : h('small', null, 'Chưa có công')),
           h('span.more', null, isOpen ? 'Thu gọn lịch ▲' : 'Xem lịch từng ngày ▼')));
       if (isOpen) card.append(calendar(r, keys, edit, index));
@@ -518,7 +519,7 @@
       // Cùng bảng màu với danh sách.
       root.querySelectorAll('.one .calendar.big .day').forEach((el, j) => r.codes[j] && el.classList.add(kind(r.codes[j])));
       root.querySelector('.one .calendar.big').classList.add('colored');
-      root.querySelector('.one .tallies').replaceChildren(...usedCodes([r]).map(([c]) => h('span.chip', null, mark(c), h('span', null, SHORT[c] || c), h('em', null, r.tally[c]))));
+      root.querySelector('.one .tallies').replaceChildren(...usedCodes([r]).map(([c]) => h('span.chip', null, mark(c), h('span', null, short(c)), h('em', null, r.tally[c]))));
       root.append(legend([r]));
     }
   }

@@ -83,6 +83,51 @@
      (kể cả tàu đỗ X, Sc, LĐ, BA, thăm vịnh T1, T2). Mã trống (chưa có công) không tính. */
   const HALF_DAY_CODES = ['/'];
   const WORK_ATT_CODES = ['NĐ', 'HD', 'TV', 'T1', 'T2', 'TN', 'H', '/'];
+  /* Mã nghĩa là tàu có chạy trong ngày (dùng khi nhập từ Excel). */
+  const RUN_CODES = ['NĐ', 'TV', 'T1', 'T2'];
+  /* Bảng mã gốc; quản trị sửa tên/chữ giấy/công hoặc thêm mã mới (cài đặt 'attcodes'), áp dụng tại chỗ bằng applyAttCodes. */
+  const BASE_ATT = { codes: ATT_CODES.map((c) => c.slice()), paper: Object.assign({}, PAPER_LABEL), leave: LEAVE_ATT_CODES.slice(), half: HALF_DAY_CODES.slice(), work: WORK_ATT_CODES.slice(), run: RUN_CODES.slice() };
+  const ATT_CUSTOM = []; // mã do quản trị thêm: [{code, name, paper, cong, runs}]
+  function applyAttCodes(settings) {
+    const rec = (settings || []).find((x) => x.id === 'attcodes');
+    const list = rec && Array.isArray(rec.value) ? rec.value : [];
+    const codes = BASE_ATT.codes.map((c) => c.slice());
+    const paper = Object.assign({}, BASE_ATT.paper);
+    let leave = BASE_ATT.leave.slice();
+    let half = BASE_ATT.half.slice();
+    let work = BASE_ATT.work.slice();
+    const run = BASE_ATT.run.slice();
+    const custom = [];
+    for (const x of list) {
+      if (!x || !x.code) continue;
+      const code = String(x.code);
+      const row = codes.find((c) => c[0] === code);
+      const cong = Number(x.cong);
+      if (row) {
+        if (x.name) row[1] = String(x.name);
+        if (x.paper !== undefined && String(x.paper).trim()) paper[code] = String(x.paper).trim(); else if (x.paper === '') delete paper[code];
+        if (!leave.includes(code) && (cong === 0.5 || cong === 1)) { half = half.filter((c) => c !== code); if (cong === 0.5) half.push(code); }
+      } else {
+        codes.push([code, String(x.name || code)]);
+        if (x.paper && String(x.paper).trim() && String(x.paper).trim() !== code) paper[code] = String(x.paper).trim();
+        if (cong === 0) leave.push(code);
+        else { work.push(code); if (cong === 0.5) half.push(code); }
+        if (x.runs) run.push(code);
+        custom.push({ code, name: String(x.name || code), paper: paper[code] || code, cong: cong === 0 ? 0 : cong === 0.5 ? 0.5 : 1, runs: !!x.runs });
+      }
+    }
+    const sig = JSON.stringify([codes, paper, leave, half, work, run]);
+    if (sig === applyAttCodes.sig) return;
+    applyAttCodes.sig = sig;
+    ATT_CODES.splice(0, ATT_CODES.length, ...codes);
+    for (const k of Object.keys(PAPER_LABEL)) delete PAPER_LABEL[k];
+    Object.assign(PAPER_LABEL, paper);
+    LEAVE_ATT_CODES.splice(0, LEAVE_ATT_CODES.length, ...leave);
+    HALF_DAY_CODES.splice(0, HALF_DAY_CODES.length, ...half);
+    WORK_ATT_CODES.splice(0, WORK_ATT_CODES.length, ...work);
+    RUN_CODES.splice(0, RUN_CODES.length, ...run);
+    ATT_CUSTOM.splice(0, ATT_CUSTOM.length, ...custom);
+  }
   const congOf = (code) => (!code || LEAVE_ATT_CODES.includes(code) ? 0 : HALF_DAY_CODES.includes(code) ? 0.5 : 1);
   const congText = (code) => (LEAVE_ATT_CODES.includes(code) ? 'Nghỉ, không tính công' : HALF_DAY_CODES.includes(code) ? '1/2 công (0,5)' : '1 công');
   const fmtCong = (n) => String(n).replace('.', ',');
@@ -852,9 +897,9 @@
     return r;
   }
 
-  const BUILD = '1.42.2';
+  const BUILD = '1.43.0';
   const api = { BUILD, WORK_ATT_CODES, congOf, congText, fmtCong, attTotals, planCompare, PLAN_STATUS, PLAN_MAX_DEFAULT, planMax, isCook, planPeople, planCheck, tickets, tripTotal, matchRoster, roleFromText,
-    ROLE_NAMES, REPORT_ROLES, BUILTIN_ROLES, applyRoles, DEFAULT_AREAS, AREAS, applyAreas, areaOf, isBoatCrew, parseCode, formatCode, maxCode, nextEmployeeCode, DEPARTMENTS, LEAVE_TYPES, ATT_CODES, PAPER_LABEL, LEAVE_ATT_CODES, STATUS, EMPLOYMENT, TRIP_DEFAULTS, P_LIMIT_DEFAULT,
+    ROLE_NAMES, REPORT_ROLES, BUILTIN_ROLES, applyRoles, DEFAULT_AREAS, AREAS, applyAreas, areaOf, isBoatCrew, parseCode, formatCode, maxCode, nextEmployeeCode, DEPARTMENTS, LEAVE_TYPES, ATT_CODES, PAPER_LABEL, LEAVE_ATT_CODES, RUN_CODES, BASE_ATT, ATT_CUSTOM, applyAttCodes, STATUS, EMPLOYMENT, TRIP_DEFAULTS, P_LIMIT_DEFAULT,
     clone, pad, todayISO, addDays, monthDays, viDate, weekday, toISO, daysUntil, checkCrew, OFFBOARD, CONTRACT_TYPES, seniority, seniorityText, milestone, contractIssues, offboarding, normRole, splitRoles, qualifications, primaryRole,
     certFor, memberCert, covers, leaveOn, isWorking, employedOn, setForced, inProbation, isParked, byName, byOrder, newTrip, sortMembers, indexBy, tripIssues,
     attendanceIndex, tripsFromSheet, boatMonthStats, sheetPeople, sheetOverride, attendanceCode, sortPeople, applyOp, opTarget,

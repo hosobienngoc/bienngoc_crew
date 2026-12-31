@@ -389,6 +389,62 @@
 
 
   /* Khu vực làm việc và quy tắc mã nhân viên. */
+  /* ---------- Bảng mã công ---------- */
+  let attDraft = null;
+  function attCodesCard() {
+    const baseSet = new Set(C.BASE_ATT.codes.map((c) => c[0]));
+    const fromNow = () => C.ATT_CODES.map(([code, name]) => ({ code, name, paper: C.PAPER_LABEL[code] || '', cong: C.congOf(code), runs: C.RUN_CODES.includes(code), custom: !baseSet.has(code) }));
+    if (!attDraft) attDraft = fromNow();
+    const key = (l) => JSON.stringify(l.map((x) => [x.code, x.name, x.paper, x.cong, !!x.runs, x.custom]));
+    const dirty = () => key(attDraft) !== key(fromNow());
+    const leave = (x) => !x.custom && C.BASE_ATT.leave.includes(x.code);
+    const usedIn = (code) => S.view.adjust.filter((a) => a.code === code).length;
+    const congOpts = (x) => (leave(x) ? [['0', '0 (nghỉ)']] : x.custom ? [['1', '1 công'], ['0.5', '0,5 công'], ['0', '0 (nghỉ)']] : [['1', '1 công'], ['0.5', '0,5 công']]);
+    const rows = attDraft.map((x, i) => h('tr', { 'data-att-row': x.code },
+      h('td', null, h('b.code', null, x.code), ' ', x.custom ? badge('tự thêm', 'ok') : badge('mặc định', '')),
+      h('td', null, h('input', { value: x.name, maxlength: 120, 'aria-label': 'Ý nghĩa mã ' + x.code, 'data-k': `att.name.${i}`, oninput: (e) => (x.name = e.target.value) })),
+      h('td', null, h('input', { value: x.paper, maxlength: 6, size: 6, placeholder: x.code, 'aria-label': 'Chữ trên giấy của mã ' + x.code, 'data-k': `att.paper.${i}`, oninput: (e) => (x.paper = e.target.value) })),
+      h('td', null, select({ 'aria-label': 'Công của mã ' + x.code, 'data-k': `att.cong.${i}`, disabled: leave(x), onchange: (e) => { x.cong = Number(e.target.value); if (!x.cong) x.runs = false; App.render(); } }, congOpts(x), String(x.cong))),
+      h('td', { 'data-label': 'Tàu chạy' }, x.custom ? h('label.inline', null, h('input', { type: 'checkbox', checked: !!x.runs, disabled: !x.cong, 'data-k': `att.runs.${i}`, onchange: (e) => { x.runs = e.target.checked; App.render(); } }), 'tàu chạy') : (x.runs ? badge('tàu chạy', '') : '')),
+      h('td', { 'data-label': 'Đang dùng' }, `${usedIn(x.code)} ô`),
+      h('td.row-actions', null, x.custom ? button('Xoá', () => {
+        if (usedIn(x.code)) return toast(`Mã "${x.code}" đang được dùng ở ${usedIn(x.code)} ô công, không xoá được.`, 'bad');
+        attDraft.splice(i, 1);
+        App.render();
+      }, 'danger', { 'data-del-att': x.code }) : null)));
+    const code = h('input', { id: 'newAttCode', placeholder: 'Mã, VD: TK', maxlength: 6, size: 8 });
+    const name = h('input', { id: 'newAttName', placeholder: 'Ý nghĩa, VD: Trực kho', maxlength: 120 });
+    const cong = select({ id: 'newAttCong', 'aria-label': 'Công của mã mới' }, [['1', '1 công'], ['0.5', '0,5 công'], ['0', '0 (nghỉ)']], '1');
+    const addNow = () => {
+      const c = code.value.trim();
+      const n = name.value.trim();
+      if (!c || !n) return toast('Cần nhập mã và ý nghĩa.', 'bad');
+      if (!/^[^\s,;|"'\\]{1,6}$/.test(c)) return toast('Mã gồm 1–6 ký tự, không có khoảng trắng và dấu , ; |', 'bad');
+      const strip = (v) => v.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase();
+      if (attDraft.some((x) => strip(x.code) === strip(c)) || ['b', 'o', 'ld', 'r', 'v12'].includes(strip(c))) return toast('Mã này trùng hoặc quá giống một mã có sẵn.', 'bad');
+      attDraft.push({ code: c, name: n, paper: '', cong: Number(cong.value), runs: false, custom: true });
+      code.value = '';
+      name.value = '';
+      App.render();
+    };
+    return h('section.card', { id: 'attCodesCard' },
+      h('div.card-head', null, h('h2', null, 'Bảng mã công'), h('span.muted', null, `${attDraft.length} mã`)),
+      h('p.muted', null, 'Định nghĩa các mã chấm công dùng ở Bảng công, Nhập từ bảng giấy, Excel. Mã mặc định sửa được ý nghĩa, chữ viết trên giấy và (mã làm việc) công 1 hoặc 0,5; không xoá được. Mã tự thêm: công 1, 0,5 hoặc 0 (nghỉ, không chấm cho người đang có tên trong danh sách chạy tàu); tích "tàu chạy" nếu mã đó nghĩa là tàu có chạy trong ngày (dùng khi nhập từ Excel). Mã đang được dùng không xoá được.'),
+      h('div.scroll-x', null, h('table.list.cards', null, h('thead', null, h('tr', null, ['Mã', 'Ý nghĩa', 'Chữ trên giấy', 'Công', 'Loại', 'Đang dùng', ''].map((x) => h('th', null, x)))), h('tbody', null, rows))),
+      h('div.toolbar', null, code, name, cong, button('+ Thêm mã', addNow, '', { id: 'addAtt' }), h('span.grow'),
+        button('Bỏ thay đổi', () => { attDraft = null; App.render(); }, '', { id: 'attReset', disabled: !dirty() }),
+        button('Lưu bảng mã', async () => {
+          if (attDraft.some((x) => !x.name.trim())) return toast('Mã nào cũng cần ý nghĩa.', 'bad');
+          try {
+            await Store.call('attcodes.save', { codes: attDraft.map((x) => ({ code: x.code, name: x.name.trim(), paper: x.paper.trim(), cong: x.cong, runs: !!x.runs, custom: !!x.custom })) });
+            toast('Đã lưu bảng mã công.', 'ok');
+            attDraft = null;
+            await Store.sync();
+            App.render();
+          } catch (e) { toast(e.message, 'bad'); }
+        }, 'primary', { id: 'attSave', disabled: !dirty() })));
+  }
+
   let areaDraft = null;
   function areasCard() {
     const seq = (((S.view.settings || []).find((x) => x.id === 'codeseq') || {}).value) || {};
@@ -468,7 +524,7 @@
     }
     // Giữ nguyên khung nạp dữ liệu khi trang vẽ lại để không mất tệp đã chọn.
     importNode = importNode || importCard();
-    root.append(usersCard(), rolesCard(), areasCard(), aiCard(), importNode, boatsCard(), notifyCard(), healthCard(), logCard());
+    root.append(usersCard(), rolesCard(), areasCard(), attCodesCard(), aiCard(), importNode, boatsCard(), notifyCard(), healthCard(), logCard());
   };
   Store.on((reason) => {
     if (reason === 'logout') {
