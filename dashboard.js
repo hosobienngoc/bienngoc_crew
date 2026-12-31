@@ -106,6 +106,21 @@
       hiddenCount ? button(`Hiện lại ${hiddenCount} thông báo đã ẩn`, () => update((x) => x.hidden.clear()), 'ghost', { id: 'noticeShowHidden' }) : null)];
   }
 
+
+  /* Lối tắt và "Việc cần làm hôm nay": mỗi dòng có số lượng và nút đi thẳng tới nơi xử lý. */
+  function quickActions(list) {
+    return h('div.quick', { id: 'homeQuick' }, list.map(([id, icon, label, go]) => h('button', { type: 'button', 'data-quick': id, onclick: go }, h('i', { 'aria-hidden': 'true' }, icon), h('span', null, label))));
+  }
+  function todoCard(items) {
+    const open = items.filter((x) => x.n > 0);
+    return card('Việc cần làm hôm nay', open.length ? `${open.length} việc` : '',
+      open.length
+        ? h('ul.rows.todo', { id: 'homeTodo' }, open.map((x) => h('li', { 'data-todo': x.id },
+            h('div.grow', null, h('strong', null, x.text), x.note ? h('small', null, x.note) : null),
+            badge(String(x.n), x.tone || 'warn'), button('Xử lý', x.action, '', { 'data-todo-go': x.id }))))
+        : h('p.muted', { id: 'homeTodo' }, 'Không có việc nào đang chờ. Mọi thứ đã ổn.'));
+  }
+
   /* Quản trị, Điều hành, Quản lý. */
   function officeBoard(root, data, today) {
     const edit = App.canEdit();
@@ -127,6 +142,22 @@
     const photos = sailing.map((b) => ({ b, r: Roster.find(today, b.id) })).filter((x) => x.r);
     const waiting = (data.rosters || []).filter((r) => r.status === 'pending' && r.date >= C.addDays(today, -7) && !C.isParked(data, r.date, r.boatId)).sort((a, b) => a.date.localeCompare(b.date));
 
+    const yesterday = C.addDays(today, -1);
+    const noGuests = edit ? data.trips.filter((t) => t.locked && t.id === yesterday).reduce((n, t) => n + (t.selected || []).filter((bid) => !C.hasNum((t.boats[bid] || {}).guests)).length, 0) : 0;
+    const proposalsOpen = (data.proposals || []).filter((x) => x.status === 'pending').length;
+    root.append(quickActions(edit ? [
+      ['today', '⚓', 'Lập danh bạ hôm nay', openDay(today)],
+      ['att', '▦', 'Nhập công', () => App.go('attendance')],
+      ['guests', '👥', 'Nhập số khách', () => App.go('guests')],
+      ['leave', '📅', 'Báo nghỉ', () => App.go('leave')],
+    ] : [
+      ['today', '⚓', 'Danh bạ hôm nay', openDay(today)],
+      ['att', '▦', 'Bảng công', () => App.go('attendance')],
+      ['guests', '👥', 'Số khách', () => App.go('guests')],
+      ['leave', '📅', 'Báo nghỉ', () => App.go('leave')],
+    ]));
+    const todoSlot = h('div', { id: 'homeTodoSlot' });
+    root.append(todoSlot);
     root.append(h('h3.section', null, 'Hôm nay'));
     root.append(h('div.tiles', null,
       tile('boats', day ? `${day.running.length}/${data.boats.length}` : '—', 'Tàu chạy', state, !day || !day.trip.locked ? 'warn' : 'ok', openDay(today)),
@@ -163,11 +194,13 @@
       const b = data.boats.find((x) => x.id === p.boatId);
       if (b) add(`Lịch nghỉ dự kiến tháng ${Number(p.month.slice(5))} của ${b.name} đang chờ duyệt.`, edit ? 'Duyệt' : 'Xem', () => Plan.open(b.id, p.month));
     }
+    if (noGuests) add(`${noGuests} chuyến hôm qua chưa có số khách (có thể bỏ qua nếu không tìm lại được số liệu).`, 'Nhập số khách', () => App.go('guests'));
+    if (proposalsOpen) add(`${proposalsOpen} đề xuất thay đổi thông tin đang chờ xử lý.`, edit ? 'Xử lý' : 'Xem', () => App.go('proposals'));
     if (expired.length) add(`${expired.length} người có bằng hoặc hợp đồng đã hết hạn: ${names(expired.map((x) => x.p))}.`, 'Xem hồ sơ', showAlerts);
     if (noExpiry.length) add(`${noExpiry.length} người có bằng chưa nhập ngày hết hạn.`, 'Xem hồ sơ', () => App.go('crew'));
     if (noDoc.length) add(`${noDoc.length} hồ sơ thiếu CCCD hoặc ngày sinh: ${names(noDoc)}.`, 'Xem hồ sơ', () => App.go('crew'));
-    root.append(card(edit ? 'Việc cần làm' : 'Cần chú ý', null,
-      todo.length ? h('ul.todo', null, todo) : h('p.note.ok', null, 'Không còn việc tồn đọng.')));
+    todoSlot.replaceWith(card(edit ? 'Việc cần làm hôm nay' : 'Cần chú ý hôm nay', todo.length ? `${todo.length} việc` : null,
+      todo.length ? h('ul.todo', { id: 'homeTodo' }, todo) : h('p.note.ok', { id: 'homeTodo' }, 'Không còn việc tồn đọng.')));
 
     const cols = h('div.dash-cols');
     root.append(cols);
@@ -366,6 +399,19 @@
     const days = C.monthDays(month);
     const index = C.attendanceIndex(data);
 
+    root.append(quickActions([
+      ['roster', '⚓', 'Danh bạ hôm nay', () => App.go('roster')],
+      ['leave', '📅', 'Đăng ký nghỉ', () => App.go('leave')],
+      ['att', '▦', 'Bảng công', () => App.go('attendance')],
+      ['certs', '🎓', 'Cập nhật bằng cấp', () => App.go('certs')],
+    ]));
+    const sailingToday = boat && trip && trip.selected.includes(boat.id);
+    const certAlerts = crew.filter((p) => Views.crew.alerts(p, today).length).length;
+    root.append(todoCard([
+      { id: 'photo', n: sailingToday && !Roster.find(today, boat.id) ? 1 : 0, text: 'Hôm nay chưa gửi ảnh danh bạ của tàu', action: () => App.go('roster') },
+      { id: 'certs', n: certAlerts, text: 'Người trên tàu có giấy tờ hoặc bằng sắp hết hạn', action: () => App.go('certs') },
+      { id: 'leave', n: pending.length, text: 'Đơn nghỉ của tàu đang chờ duyệt', tone: 'warn', action: () => App.go('leave') },
+    ]));
     root.append(h('h3.section', null, boat ? boat.name : 'Tàu chưa được chỉ định'));
     if (boat) root.append(monthReport(data, boat));
     root.append(h('div.tiles.staff-tiles', null,

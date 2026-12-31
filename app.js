@@ -3,7 +3,7 @@
   'use strict';
   const { h, button, field, toast, modal, confirmBox } = UI;
   const C = Core;
-  const APP_BUILD = '1.45.0';
+  const APP_BUILD = '1.46.0';
 
   /* Các tệp của ứng dụng phải cùng một phiên bản. Nếu trình duyệt còn giữ tệp cũ (hoặc tải lên GitHub thiếu tệp),
      báo rõ và cho tải lại bản mới thay vì để trang lỗi khó hiểu. */
@@ -25,23 +25,31 @@
   }
   const S = Store.state;
 
+  /* Chức năng xếp theo nhóm. "prim": nút nằm ngay trên thanh đáy điện thoại, các nút khác nằm trong nút "Thêm". */
+  const GROUPS = {
+    ops: 'Vận hành tàu',
+    time: 'Chấm công và nghỉ',
+    hr: 'Nhân sự',
+    sys: 'Hệ thống',
+  };
   const MENU = [
-    { id: 'home', label: 'Tổng quan', icon: '📊', roles: ['admin', 'coord', 'staff', 'manager'] },
-    { id: 'today', label: 'Danh bạ thuyền viên', short: 'Danh bạ', icon: '⚓', roles: ['admin', 'coord', 'manager'] },
-    { id: 'roster', label: 'Danh bạ thuyền viên', short: 'Danh bạ', icon: '⚓', roles: ['staff'] },
-    { id: 'certs', label: 'Thuyền viên', icon: '🎓', roles: ['staff'] },
-    { id: 'leave', label: 'Báo nghỉ', icon: '📅', roles: ['admin', 'coord', 'staff', 'manager'] },
-    { id: 'guests', label: 'Số khách', icon: '👥', roles: ['admin', 'coord', 'manager'] },
-    { id: 'plan', label: 'Lịch nghỉ dự kiến', short: 'Dự kiến', icon: '🗓', roles: ['admin', 'coord', 'staff', 'manager'] },
-    { id: 'attendance', label: 'Bảng công', icon: '▦', roles: ['admin', 'coord', 'staff', 'manager'] },
-    { id: 'proposals', label: 'Đề xuất', icon: '✉', roles: ['admin', 'coord', 'manager'] },
-    { id: 'crew', label: 'Hồ sơ thuyền viên', short: 'Hồ sơ', icon: '👤', roles: ['admin', 'coord', 'manager'] },
-    { id: 'hr', label: 'Nhân sự', icon: '🧾', roles: ['admin', 'coord', 'manager'] },
-    { id: 'admin', label: 'Quản trị', icon: '⚙', roles: ['admin'] },
+    { id: 'home', label: 'Tổng quan', icon: '📊', roles: ['admin', 'coord', 'staff', 'manager'], prim: ['admin', 'coord', 'staff', 'manager'] },
+    { id: 'today', label: 'Danh bạ thuyền viên', short: 'Danh bạ', icon: '⚓', group: 'ops', roles: ['admin', 'coord', 'manager'], prim: ['admin', 'coord', 'manager'] },
+    { id: 'roster', label: 'Danh bạ thuyền viên', short: 'Danh bạ', icon: '⚓', group: 'ops', roles: ['staff'], prim: ['staff'] },
+    { id: 'guests', label: 'Số khách', icon: '👥', group: 'ops', roles: ['admin', 'coord', 'manager'] },
+    { id: 'plan', label: 'Lịch nghỉ dự kiến', short: 'Dự kiến', icon: '🗓', group: 'ops', roles: ['admin', 'coord', 'staff', 'manager'] },
+    { id: 'attendance', label: 'Bảng công', icon: '▦', group: 'time', roles: ['admin', 'coord', 'staff', 'manager'], prim: ['admin', 'coord', 'staff', 'manager'] },
+    { id: 'leave', label: 'Báo nghỉ', icon: '📅', group: 'time', roles: ['admin', 'coord', 'staff', 'manager'], prim: ['admin', 'coord', 'staff'] },
+    { id: 'crew', label: 'Hồ sơ thuyền viên', short: 'Hồ sơ', icon: '👤', group: 'hr', roles: ['admin', 'coord', 'manager'], prim: ['manager'] },
+    { id: 'hr', label: 'Nhân sự', icon: '🧾', group: 'hr', roles: ['admin', 'coord', 'manager'] },
+    { id: 'proposals', label: 'Đề xuất', icon: '✉', group: 'hr', roles: ['admin', 'coord', 'manager'] },
+    { id: 'certs', label: 'Thuyền viên', icon: '🎓', group: 'hr', roles: ['staff'] },
+    { id: 'admin', label: 'Quản trị', icon: '⚙', group: 'sys', roles: ['admin'] },
   ];
 
   const app = {
     page: '',
+    moreOpen: false,
     canEdit: () => S.user && (S.user.role === 'admin' || S.user.role === 'coord'),
     render: scheduleRender,
     go(page) {
@@ -66,6 +74,7 @@
   /* Vẽ lại nhưng giữ ô đang nhập và vị trí cuộn. */
   function renderNow() {
     const root = document.getElementById('app');
+    root.classList.remove('shell', 'side-min');
     if (!S.user) return renderLogin(root);
     if (S.user.mustChange) return renderForcedChange(root);
     Core.applyRoles(S.view && S.view.settings);
@@ -91,12 +100,41 @@
     // Giữ vị trí đang xem trong khung ảnh danh bạ.
     const panes = [...root.querySelectorAll('[data-scroll]')].map((el) => [el.dataset.scroll, el.scrollLeft, el.scrollTop]);
     const main = h('main', { id: 'main' });
-    const nav = h('nav.tabs', null, items.map((m) =>
-      h('button', { type: 'button', class: m.id === app.page ? 'active' : '', onclick: () => app.go(m.id), 'data-page': m.id },
-        h('i', { 'aria-hidden': 'true' }, m.icon), h('span.full', null, m.label), h('span.short', null, m.short || m.label), m.id === 'leave' && pendingCount() && app.canEdit() ? h('b.count', null, pendingCount()) : null, m.id === 'plan' && app.canEdit() && Plan.waiting().length ? h('b.count', null, Plan.waiting().length) : null)));
+    const badgeOf = (m) => (m.id === 'leave' && pendingCount() && app.canEdit() ? pendingCount() : m.id === 'plan' && app.canEdit() && Plan.waiting().length ? Plan.waiting().length : 0);
+    const isPrim = (m) => (m.prim || []).includes(S.user.role);
+    const navBtn = (m) => h('button', { type: 'button', class: (m.id === app.page ? 'active ' : '') + (isPrim(m) ? 'prim' : ''), onclick: () => { app.moreOpen = false; app.go(m.id); }, 'data-page': m.id, title: m.label },
+      h('i', { 'aria-hidden': 'true' }, m.icon), h('span.full', null, m.label), h('span.short', null, m.short || m.label), badgeOf(m) ? h('b.count', null, badgeOf(m)) : null);
+    const navKids = [];
+    let lastGroup = '';
+    items.forEach((m) => {
+      if (m.group && m.group !== lastGroup) navKids.push(h('div.grp', null, h('span', null, GROUPS[m.group])));
+      lastGroup = m.group || '';
+      navKids.push(navBtn(m));
+    });
+    const extra = items.filter((m) => !isPrim(m));
+    const moreCount = extra.reduce((n, m) => n + badgeOf(m), 0);
+    navKids.push(h('button', { type: 'button', id: 'navMore', class: 'more' + (extra.some((m) => m.id === app.page) || app.moreOpen ? ' active' : ''), 'aria-expanded': String(!!app.moreOpen), onclick: () => { app.moreOpen = !app.moreOpen; scheduleRender(); } },
+      h('i', { 'aria-hidden': 'true' }, '☰'), h('span.short', null, 'Thêm'), moreCount ? h('b.count', null, moreCount) : null));
+    navKids.push(h('button', { type: 'button', id: 'navCollapse', class: 'collapse', title: 'Thu gọn hoặc mở rộng thanh chức năng', 'aria-label': 'Thu gọn hoặc mở rộng thanh chức năng', onclick: toggleSide },
+      h('i', { 'aria-hidden': 'true' }, sideMin() ? '»' : '«'), h('span.full', null, 'Thu gọn')));
+    const nav = h('nav.tabs', null, navKids);
+    let sheet = null;
+    if (app.moreOpen && extra.length) {
+      const kids = [];
+      let g = '';
+      extra.forEach((m) => {
+        if (m.group && m.group !== g) kids.push(h('div.grp', null, GROUPS[m.group]));
+        g = m.group || '';
+        kids.push(h('button', { type: 'button', class: m.id === app.page ? 'active' : '', 'data-more-page': m.id, onclick: () => { app.moreOpen = false; app.go(m.id); } },
+          h('i', { 'aria-hidden': 'true' }, m.icon), h('span', null, m.label), badgeOf(m) ? h('b.count', null, badgeOf(m)) : null));
+      });
+      sheet = h('div.more-wrap', null, h('div.more-shade', { onclick: () => { app.moreOpen = false; scheduleRender(); } }), h('div.more-sheet', { id: 'moreSheet', role: 'menu' }, kids));
+    }
     if (C.BUILD !== APP_BUILD) return staleNotice(root);
     try { sessionStorage.removeItem('bn.stale'); } catch (e) { /* bỏ qua */ }
-    root.replaceChildren(...[header(), nav, problems(), main].filter(Boolean));
+    root.replaceChildren(...[header(), nav, problems(), main, sheet].filter(Boolean));
+    root.classList.add('shell');
+    root.classList.toggle('side-min', sideMin());
     try {
       applyPrefs(app.page);
       Views[app.page](main);
@@ -126,6 +164,11 @@
     window.scrollTo(0, y);
   }
 
+  const sideMin = () => { try { return localStorage.getItem('bn.side') === 'min'; } catch (e) { return false; } };
+  function toggleSide() {
+    try { localStorage.setItem('bn.side', sideMin() ? 'max' : 'min'); } catch (e) { /* bỏ qua */ }
+    scheduleRender();
+  }
   const pendingCount = () => S.view.leaves.filter((l) => l.status === 'pending').length;
 
   function statusText() {

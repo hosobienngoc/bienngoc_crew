@@ -574,6 +574,7 @@
         }, '', { id: 'assignCodes', disabled: !noCode.length })));
   }
 
+  let adminTab = 'acc';
   Views.admin = function (root) {
     if (!S.online || !S.token) {
       root.append(h('p.note.warn', null, 'Trang Quản trị cần có mạng.'));
@@ -581,7 +582,16 @@
     }
     // Giữ nguyên khung nạp dữ liệu khi trang vẽ lại để không mất tệp đã chọn.
     importNode = importNode || importCard();
-    root.append(usersCard(), rolesCard(), areasCard(), attCodesCard(), aiCard(), importNode, boatsCard(), notifyCard(), speedCard(), healthCard(), logCard());
+    const TABS = [
+      ['acc', 'Tài khoản và phân quyền', () => [usersCard(), rolesCard()]],
+      ['cat', 'Danh mục', () => [boatsCard(), areasCard(), attCodesCard()]],
+      ['data', 'Dữ liệu và hệ thống', () => [importNode, speedCard(), healthCard(), logCard()]],
+      ['note', 'Thông báo và AI', () => [notifyCard(), aiCard()]],
+    ];
+    if (!TABS.some((t) => t[0] === adminTab)) adminTab = 'acc';
+    root.append(h('div.subtabs', { id: 'adminTabs', role: 'tablist' }, TABS.map(([id, label]) =>
+      h('button', { type: 'button', role: 'tab', class: id === adminTab ? 'active' : '', 'aria-selected': String(id === adminTab), 'data-admin-tab': id, onclick: () => { adminTab = id; App.render(); window.scrollTo(0, 0); } }, label))));
+    root.append(...TABS.find((t) => t[0] === adminTab)[2]());
   };
   Store.on((reason) => {
     if (reason === 'logout') {

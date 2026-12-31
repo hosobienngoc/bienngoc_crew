@@ -655,3 +655,57 @@ td.pe-cell.ai{outline:2px solid #e0a800;outline-offset:-2px;background:#fff8dc}.
 .guest-grid th,.guest-grid td{white-space:nowrap}
 .guest-grid tfoot th,.guest-grid tfoot td{background:var(--soft,#f3f1ef)}
 small.warn{color:var(--warn)}
+
+/* ===== Điều hướng theo nhóm: cột bên trái trên máy tính, thanh đáy + nút "Thêm" trên điện thoại ===== */
+nav.tabs .grp{display:none}
+nav.tabs .more,nav.tabs .collapse{display:none}
+.more-wrap{display:none}
+@media (min-width:701px){
+  #app.shell{display:grid;grid-template-columns:232px minmax(0,1fr);align-items:start}
+  #app.shell>header{grid-column:1/-1}
+  #app.shell>nav.tabs{grid-column:1;grid-row:2/span 3;flex-direction:column;position:sticky;top:0;max-height:100vh;overflow-y:auto;border-bottom:0;border-right:1px solid var(--line);padding:8px 8px 16px;gap:2px;align-self:stretch}
+  #app.shell>:not(header):not(nav){grid-column:2;min-width:0}
+  #app.shell nav.tabs button{width:100%;justify-content:flex-start;border:0;border-left:3px solid transparent;border-radius:8px;padding:9px 12px;text-align:left;position:relative}
+  #app.shell nav.tabs button:hover{background:var(--tint)}
+  #app.shell nav.tabs button.active{background:var(--tint);border-left-color:var(--brand);color:var(--brand);font-weight:700}
+  #app.shell nav.tabs i{width:22px;text-align:center;flex:none}
+  #app.shell nav.tabs .grp{display:block;font-size:11px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);padding:14px 12px 4px;border-top:1px solid var(--line);margin-top:8px}
+  #app.shell nav.tabs .collapse{display:flex;margin-top:auto;color:var(--muted)}
+  #app.shell nav.tabs .count{position:static;margin-left:auto}
+  #app.shell.side-min{grid-template-columns:64px minmax(0,1fr)}
+  #app.shell.side-min nav.tabs .full,#app.shell.side-min nav.tabs .grp span{display:none}
+  #app.shell.side-min nav.tabs .grp{padding:6px 0;text-align:center;font-size:0}
+  #app.shell.side-min nav.tabs button{justify-content:center;padding:9px 0}
+  #app.shell.side-min nav.tabs .count{position:absolute;top:2px;right:4px;margin:0}
+}
+@media (min-width:701px) and (max-width:1000px){
+  #app.shell{grid-template-columns:64px minmax(0,1fr)}
+  #app.shell nav.tabs .full,#app.shell nav.tabs .grp span{display:none}
+  #app.shell nav.tabs .grp{padding:6px 0;text-align:center;font-size:0}
+  #app.shell nav.tabs button{justify-content:center;padding:9px 0}
+  #app.shell nav.tabs .count{position:absolute;top:2px;right:4px;margin:0}
+  #app.shell nav.tabs .collapse{display:none}
+}
+@media (max-width:700px){
+  nav.tabs button:not(.prim):not(.more){display:none}
+  nav.tabs .more{display:flex}
+  .more-wrap{display:block;position:fixed;inset:0;z-index:40}
+  .more-shade{position:absolute;inset:0;background:rgba(36,26,28,.4)}
+  .more-sheet{position:absolute;left:8px;right:8px;bottom:calc(66px + env(safe-area-inset-bottom));background:#fff;border-radius:14px;padding:6px 8px 10px;box-shadow:0 8px 30px rgba(0,0,0,.25);max-height:70vh;overflow:auto}
+  .more-sheet .grp{font-size:11px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);padding:10px 8px 2px}
+  .more-sheet button{display:flex;width:100%;align-items:center;gap:12px;justify-content:flex-start;border:0;background:none;padding:10px 8px;font-size:16px;text-align:left;position:relative}
+  .more-sheet button.active{background:var(--tint);color:var(--brand);font-weight:700}
+  .more-sheet i{font-style:normal;width:26px;text-align:center}
+  .more-sheet .count{position:static;margin-left:auto}
+}
+/* Mục con của Quản trị */
+.subtabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
+.subtabs button{border-radius:999px;padding:6px 14px;min-height:38px}
+.subtabs button.active{background:var(--brand);border-color:var(--brand);color:#fff;font-weight:700}
+/* Tổng quan: việc cần làm và lối tắt */
+.quick{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin-bottom:12px}
+.quick button{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:10px 12px;min-height:64px;text-align:left}
+.quick button i{font-style:normal;font-size:20px}
+.quick button span{font-weight:600}
+.todo li{align-items:center}
+.todo li.done{color:var(--muted)}
