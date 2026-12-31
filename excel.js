@@ -536,6 +536,49 @@
     return z.generateAsync({ type: 'blob', mimeType: XLSX, compression: 'DEFLATE' });
   }
 
+
+  /* Báo cáo số khách cho kế toán: tổng hợp từng tháng theo tàu và chi tiết từng ngày. Ngày chưa có số khách để trống, không tính. */
+  async function guests(data, year) {
+    const boats = data.boats.slice().sort((a, b) => (a.order || 0) - (b.order || 0));
+    const T = (v, s) => ({ v: v == null ? '' : v, s: s || STY.text });
+    const N = (v) => (typeof v === 'number' ? { v, s: STY.int } : T(''));
+    const head = ['Tháng'];
+    for (const b of boats) head.push(b.name + ' - chuyến', b.name + ' - khách', b.name + ' - trẻ em', b.name + ' - chưa có số khách');
+    head.push('Tổng chuyến', 'Tổng khách', 'Tổng trẻ em');
+    const rows = [[T(`Số khách theo tàu năm ${year}`, STY.title)], [T('Chỉ tính các ngày đã chốt danh sách. Ngày chưa có số khách bị bỏ qua (không tính là 0) và được đếm ở cột "chưa có số khách".', STY.note)], head.map((x) => T(x, STY.head))];
+    const sum = boats.map(() => ({ trips: 0, guests: 0, children: 0, missing: 0 }));
+    for (let m = 1; m <= 12; m++) {
+      const mm = `${year}-${String(m).padStart(2, '0')}`;
+      const row = [T(`Tháng ${m}`, STY.bold)];
+      let tt = 0; let tg = 0; let tc = 0;
+      boats.forEach((b, i) => {
+        const st = C.boatGuestStats(data, b.id, mm + '-01', mm + '-31');
+        row.push(N(st.trips), N(st.withData ? st.guests : null), N(st.withData ? st.children : null), N(st.missing));
+        sum[i].trips += st.trips; sum[i].guests += st.guests; sum[i].children += st.children; sum[i].missing += st.missing;
+        tt += st.trips; tg += st.guests; tc += st.children;
+      });
+      row.push(N(tt), N(tg), N(tc));
+      rows.push(row);
+    }
+    const total = [T('Cả năm', STY.bold)];
+    let tt = 0; let tg = 0; let tc = 0;
+    sum.forEach((x) => { total.push(N(x.trips), N(x.guests), N(x.children), N(x.missing)); tt += x.trips; tg += x.guests; tc += x.children; });
+    total.push(N(tt), N(tg), N(tc));
+    rows.push(total);
+    const detail = [[T('Ngày', STY.head), T('Tàu', STY.head), T('Số khách', STY.head), T('Trẻ em', STY.head), T('Ghi chú', STY.head)]];
+    for (const t of data.trips.filter((x) => x.locked && String(x.id).startsWith(year + '-')).sort((a, b) => a.id.localeCompare(b.id))) {
+      for (const b of boats) {
+        if (!(t.selected || []).includes(b.id)) continue;
+        const v = (t.boats || {})[b.id] || {};
+        const has = C.hasNum(v.guests);
+        detail.push([{ v: serial(t.id), s: STY.date }, T(b.name), has ? N(Number(v.guests)) : T(''), C.hasNum(v.children) ? N(Number(v.children)) : T(''), T(has ? '' : 'Chưa có số khách')]);
+      }
+    }
+    return styledBook([
+      { name: 'Tong hop ' + year, rows, widths: [12, ...boats.flatMap(() => [10, 10, 10, 14]), 12, 12, 12], freeze: 'B4', heights: { 2: 48 } },
+      { name: 'Chi tiet ngay', rows: detail, widths: [12, 28, 12, 10, 20], freeze: 'A2', filter: `A1:E${detail.length}` },
+    ]);
+  }
   /* Gộp theo mẫu: thông tin chung, bằng cấp, thâm niên, người phụ thuộc, vợ/chồng, con 1–4, ghi chú. Chỉ gồm trường có trong hệ thống (không có lương và tình trạng đóng BHXH). */
   function overview(people, data, today) {
     today = today || C.todayISO();
@@ -597,5 +640,5 @@
     }]);
   }
 
-  self.Excel = { overview, styledBook, simple, daily, attendance, directory, plan, roles, compare, deadlines };
+  self.Excel = { guests, overview, styledBook, simple, daily, attendance, directory, plan, roles, compare, deadlines };
 })();

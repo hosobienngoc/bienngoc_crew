@@ -347,7 +347,7 @@
       h('div.tiles', { id: 'monthReport' },
         h('div.tile', null, h('b', { id: 'repTrips' }, String(st.trips)), h('span', null, 'Số chuyến chạy')),
         h('div.tile', null, h('b', { id: 'repGuests' }, String(st.guests)), h('span', null, 'Số khách', st.children ? h('small', null, ` (trong đó ${st.children} trẻ em)`) : null))),
-      h('p.muted', null, 'Tính theo các ngày đã chốt danh sách mà tàu chạy; số khách là số khách đăng ký.'),
+      h('p.muted', null, `Số chuyến tính theo các ngày đã chốt danh sách mà tàu chạy. Số khách là số khách đăng ký, cộng các ngày đã có số liệu${st.missing ? ` (${st.missing} chuyến chưa có số khách, bỏ qua)` : ''}.`),
       old ? h('p.note.warn', null, 'Tháng này chưa được tải. Kết nối mạng rồi chọn lại.') : null);
     rep.classList.add('month-report');
     return rep;

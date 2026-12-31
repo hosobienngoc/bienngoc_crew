@@ -647,3 +647,11 @@ td.pe-cell.ai{outline:2px solid #e0a800;outline-offset:-2px;background:#fff8dc}.
   .staff-tiles .tile:first-child{grid-column:1/-1}
   .staff-tiles{margin-bottom:10px}
 }
+
+/* Số khách theo tàu */
+.guest-grid input.num{width:64px;padding:4px 6px;text-align:right}
+.guest-grid td.dim{background:var(--soft,#f3f1ef);color:var(--muted);text-align:center}
+.guest-grid tr.sun td:first-child{color:var(--brand)}
+.guest-grid th,.guest-grid td{white-space:nowrap}
+.guest-grid tfoot th,.guest-grid tfoot td{background:var(--soft,#f3f1ef)}
+small.warn{color:var(--warn)}
