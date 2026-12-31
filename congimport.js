@@ -26,6 +26,8 @@
       const boatCol = head.findIndex((c) => strip(c) === 'tau di');
       const dayCols = {};
       head.forEach((c, i) => { const n = Number(c); if (typeof c === 'number' && n >= 1 && n <= 31 && Number.isInteger(n) && !dayCols[n]) dayCols[n] = i; });
+      // Có tệp để trống ô tiêu đề của ngày cuối (ngày 31): suy ra theo cột liền kề.
+      if (dayCols[1] != null && dayCols[28] != null && dayCols[28] - dayCols[1] === 27) for (let d = 29; d <= 31; d++) if (dayCols[d] == null) dayCols[d] = dayCols[1] + d - 1;
       if (!boatCol || boatCol < 0 || Object.keys(dayCols).length < 28) continue;
       let month = '';
       for (const r of rows.slice(0, hi + 1)) for (const c of r || []) {
@@ -37,7 +39,9 @@
       let started = false;
       for (let i = hi + 1; i < rows.length; i++) {
         const r = rows[i] || [];
-        if (!/^\d+$/.test(clean(r[nameCol - 1]))) { if (started || i > hi + 4) break; continue; } // dòng phụ dưới tiêu đề thì bỏ qua; hết bảng thì dừng
+        const lead = r.slice(0, nameCol).map(clean);
+        const codeCell = lead.find((x) => /^[A-ZĐa-zđ]{1,6}\s*\d{1,5}$/.test(x)) || '';
+        if (!lead.some((x) => /^\d+(\.0+)?$/.test(x)) && !codeCell) { if (started || i > hi + 4) break; continue; } // dòng phụ dưới tiêu đề thì bỏ qua; hết bảng thì dừng
         started = true;
         const name = clean([r[nameCol], r[nameCol + 1]].filter((x) => x != null && String(x).trim() !== '').join(' '));
         const codes = {};
@@ -46,7 +50,7 @@
           if (code.startsWith('?')) { unknown.add(code.slice(1)); continue; }
           if (code) codes[d] = code;
         }
-        out.push({ line: i + 1, name, boatLabel: clean(r[boatCol]), codes });
+        out.push({ line: i + 1, name, empCode: codeCell, boatLabel: clean(r[boatCol]), codes });
       }
       return { month, rows: out, unknown: [...unknown] };
     }
@@ -57,14 +61,22 @@
   function guessBoat(label, boats) {
     const l = strip(label).replace(/ /g, '');
     if (!l) return '';
-    const hit = boats.find((b) => strip(b.id).replace(/ /g, '') === l || strip(b.id).replace(/ /g, '') === 't' + l) || boats.find((b) => strip(b.name).replace(/ /g, '').endsWith(l)) || boats.find((b) => strip(b.name).replace(/ /g, '').includes(l) && /\d/.test(l));
+    const hit = boats.find((b) => strip(b.id).replace(/ /g, '') === l || strip(b.id).replace(/ /g, '') === 't' + l) || boats.find((b) => strip(b.name).replace(/ /g, '').endsWith(l)) || boats.find((b) => strip(b.name).replace(/ /g, '').includes(l) && (/\d/.test(l) || l.length >= 3));
     return hit ? hit.id : '';
   }
-  function guessPerson(name, crew) {
+  /* Ghép người: tên đúng và duy nhất; nếu trùng/không thấy thì theo mã nhân viên (cột "MÃ NV"); cuối cùng tên đảo thứ tự. */
+  function guessPerson(name, crew, empCode) {
     const k = strip(name);
     const same = crew.filter((p) => strip(p.name) === k);
     if (same.length === 1) return same[0].id;
-    const sorted = (s) => strip(s).split(' ').sort().join(' ');
+    const ec = strip(empCode || '').replace(/ /g, '');
+    if (ec) {
+      const byCode = crew.filter((p) => strip(p.employeeCode || '').replace(/ /g, '') === ec && (!same.length || same.includes(p)));
+      if (byCode.length === 1) return byCode[0].id;
+      const any = crew.filter((p) => strip(p.employeeCode || '').replace(/ /g, '') === ec);
+      if (!same.length && any.length === 1) return any[0].id;
+    }
+    const sorted = (x) => strip(x).split(' ').sort().join(' ');
     const alt = crew.filter((p) => sorted(p.name) === sorted(name));
     return alt.length === 1 ? alt[0].id : '';
   }
@@ -219,7 +231,7 @@
         map = { boats: {}, people: {} };
         for (const r of parsed.rows) {
           if (!(r.boatLabel in map.boats)) map.boats[r.boatLabel] = guessBoat(r.boatLabel, data.boats);
-          map.people[r.line] = guessPerson(r.name, data.crew);
+          map.people[r.line] = guessPerson(r.name, data.crew, r.empCode);
         }
         draw();
       } catch (e) { parsed = null; err(e.message); }
