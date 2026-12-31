@@ -623,3 +623,27 @@ td.pe-cell.ai{outline:2px solid #e0a800;outline-offset:-2px;background:#fff8dc}.
 .scan-tiles{display:flex;flex-wrap:wrap;gap:10px}.scan-tile{width:210px;border:1px solid #e3d9d9;border-radius:8px;padding:6px;background:#fff}.scan-tile.small{width:auto;padding:3px;text-align:center}.scan-tile.done{border-color:#1f8a4c;background:#eef9f1}
 .scan-thumb{display:block;background:#fff;border:1px solid #ddd}.scan-mark{display:block;min-height:1.2em;color:#1f8a4c}.scan-quick{display:flex;flex-wrap:wrap;gap:3px;margin-top:4px}.scan-quick button{padding:2px 6px;min-width:30px}
 .scan-name{max-width:260px;border:1px solid #ddd;background:#fff}.scan-groups details{margin:6px 0}.scan-groups summary{cursor:pointer}
+
+/* Báo cáo tháng của tàu: gọn trên điện thoại */
+.month-report .card-head{margin-bottom:8px}
+.month-report .plan-nav{margin:0 0 8px}
+.month-report .plan-nav button,.month-report .plan-nav input{height:40px;min-height:0;font-size:15px;padding-top:0;padding-bottom:0}
+.month-report .plan-nav button{width:40px}
+.month-report .tiles{margin:0 0 6px;gap:8px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.month-report .tile{padding:8px 10px}
+.month-report .tile b{font-size:24px;line-height:1.15}
+.month-report .tile span{font-size:14px;line-height:1.25}
+.month-report .tile small{font-size:12px}
+.month-report>p.muted{font-size:12px;line-height:1.35;margin:0}
+@media (max-width:700px){
+  .month-report .card-head h2{font-size:17px}
+  .month-report .card-head .muted{font-size:13px}
+}
+@media (max-width:700px){
+  .tiles{gap:8px}
+  .tile{padding:8px 10px}
+  .tile b{font-size:22px;line-height:1.15}
+  .tile span{font-size:14px;line-height:1.25}
+  .staff-tiles .tile:first-child{grid-column:1/-1}
+  .staff-tiles{margin-bottom:10px}
+}

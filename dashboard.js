@@ -339,7 +339,7 @@
     };
     const st = C.boatMonthStats(data, boat.id, m);
     const old = S.from && m + '-01' < S.from;
-    return card('Báo cáo tháng', boat.name,
+    const rep = card('Báo cáo tháng', boat.name,
       h('div.plan-nav', null,
         button('‹', () => go(shiftMonth(m, -1)), '', { 'aria-label': 'Tháng trước', id: 'repPrev' }),
         h('input', { type: 'month', value: m, id: 'repMonth', 'aria-label': 'Tháng báo cáo', onchange: (e) => go(e.target.value) }),
@@ -349,6 +349,8 @@
         h('div.tile', null, h('b', { id: 'repGuests' }, String(st.guests)), h('span', null, 'Số khách', st.children ? h('small', null, ` (trong đó ${st.children} trẻ em)`) : null))),
       h('p.muted', null, 'Tính theo các ngày đã chốt danh sách mà tàu chạy; số khách là số khách đăng ký.'),
       old ? h('p.note.warn', null, 'Tháng này chưa được tải. Kết nối mạng rồi chọn lại.') : null);
+    rep.classList.add('month-report');
+    return rep;
   }
   function staffBoard(root, data, today) {
     const boat = data.boats.find((b) => b.id === S.user.boatId);
@@ -366,7 +368,7 @@
 
     root.append(h('h3.section', null, boat ? boat.name : 'Tàu chưa được chỉ định'));
     if (boat) root.append(monthReport(data, boat));
-    root.append(h('div.tiles', null,
+    root.append(h('div.tiles.staff-tiles', null,
       tile('today', !trip ? '—' : trip.selected.includes(S.user.boatId) ? 'Chạy' : 'Đỗ', 'Tàu hôm nay', trip ? '' : 'Chưa chốt danh sách', '', () => App.go('attendance')),
       tile('crew', crew.length, 'Thuyền viên', '', '', () => App.go('attendance')),
       tile('leave', onLeave.length, 'Đang nghỉ', onLeave.map((l) => crewById[l.personId].name).join(', '), '', () => App.go('leave')),
