@@ -200,13 +200,26 @@
   const group = (label, people, make) => (people.length ? h('optgroup', { label }, people.map(make)) : null);
   /* Người hợp chức danh của dòng đang chọn xếp trước. */
   const fits = (p, role) => !!role && C.qualifications(p).map(C.normRole).includes(C.normRole(role));
+  /* Danh sách chọn người cho một vị trí: người của tàu này trước, rồi người của tàu khác (không gồm văn phòng, dịch vụ).
+     Người đang được xếp ở tàu khác vẫn chọn được nhưng là "chuyển sang": chọn xong họ rời vị trí cũ, nên một người không bao giờ ở hai vị trí hay hai tàu. */
   const freeGroups = (ctx, b, role) => {
-    const free = ctx.data.crew.filter((p) => C.isBoatCrew(p) && C.employedOn(p, ctx.trip.id) && !ctx.assigned.has(p.id) && !ctx.away.has(p.id))
+    const ok = ctx.data.crew.filter((p) => C.isBoatCrew(p) && C.employedOn(p, ctx.trip.id) && !ctx.away.has(p.id))
       .sort((x, y) => (fits(y, role) - fits(x, role)) || C.byName(x, y));
+    const star = (p) => (fits(p, role) ? '★ ' : '');
+    const free = ok.filter((p) => !ctx.assigned.has(p.id));
+    const busy = ok.filter((p) => ctx.assigned.has(p.id) && ctx.assigned.get(p.id).id !== b.id);
+    const busyLabel = (p) => `${star(p)}${p.name} · ${C.primaryRole(p)} · ${p.boatId === b.id ? '' : boatNameOf(ctx, p.boatId) + ' · '}đang ở ${ctx.assigned.get(p.id).name}`;
     return [
-      group('Của tàu này', free.filter((p) => p.boatId === b.id), (p) => opt(ctx, b, p, (fits(p, role) ? '★ ' : '') + personLabel(ctx, b, p))),
-      group('Tàu khác / điều động', free.filter((p) => p.boatId !== b.id), (p) => opt(ctx, b, p, (fits(p, role) ? '★ ' : '') + personLabel(ctx, b, p))),
+      group('Của tàu này (chưa bố trí)', free.filter((p) => p.boatId === b.id), (p) => opt(ctx, b, p, star(p) + personLabel(ctx, b, p))),
+      group('Của tàu này, đang ở tàu khác (chuyển về)', busy.filter((p) => p.boatId === b.id), (p) => opt(ctx, b, p, busyLabel(p))),
+      group('Tàu khác (chưa bố trí)', free.filter((p) => p.boatId !== b.id), (p) => opt(ctx, b, p, star(p) + personLabel(ctx, b, p))),
+      group('Tàu khác, đang được xếp (chuyển sang)', busy.filter((p) => p.boatId !== b.id), (p) => opt(ctx, b, p, busyLabel(p))),
     ];
+  };
+  /* Đặt người vào một vị trí và gỡ họ khỏi mọi chỗ khác trong ngày. */
+  const placeMember = (t, boatId, id, role, replace) => {
+    for (const bid in t.boats) t.boats[bid].crew = t.boats[bid].crew.filter((c) => c.id !== id && c !== replace);
+    t.boats[boatId].crew.push({ id, role });
   };
 
   /* Một dòng chức danh đã có người hoặc còn trống. */
@@ -219,7 +232,7 @@
         editable
           ? h('select.person', {
               'data-k': k('slot.' + role), 'aria-label': `Chọn ${role} cho ${b.name}`,
-              onchange: (e) => e.target.value && save((t) => t.boats[b.id].crew.push({ id: e.target.value, role })),
+              onchange: (e) => e.target.value && save((t) => placeMember(t, b.id, e.target.value, role)),
             }, h('option', { value: '' }, '— Chưa phân công —'), freeGroups(ctx, b, role))
           : h('span.person.muted', null, '— Chưa phân công —'));
     }
@@ -250,9 +263,13 @@
         ? h('select.person', {
             value: p.id, 'data-k': k('who.' + m.id), 'aria-label': 'Thay ' + p.name,
             onchange: (e) => update((x, boat) => {
-              const i = boat.crew.indexOf(x);
-              if (e.target.value) boat.crew[i] = { id: e.target.value, role: x.role };
-              else boat.crew.splice(i, 1);
+              if (e.target.value) {
+                const i = boat.crew.indexOf(x);
+                placeMember(ctx.trip, b.id, e.target.value, x.role, x);
+                const mine = ctx.trip.boats[b.id].crew; // giữ đúng thứ tự dòng
+                mine.splice(Math.min(i, mine.length - 1), 0, mine.pop());
+              }
+              else boat.crew.splice(boat.crew.indexOf(x), 1);
             }),
           }, opt(ctx, b, p, p.name + (p.boatId === b.id ? '' : ' · ' + boatNameOf(ctx, p.boatId))), h('option', { value: '' }, '— Chưa phân công —'), freeGroups(ctx, b, m.role))
         : h('span.person', null, p.name),
@@ -269,7 +286,6 @@
 
   /* "+ Thêm vị trí khác / điều chuyển": thêm người thứ hai cùng chức danh hoặc chuyển từ tàu khác sang. */
   function addRow(b, ctx) {
-    const elsewhere = [...ctx.assigned].filter(([, boat]) => boat.id !== b.id).map(([id]) => ctx.crewById[id]).sort(C.byName);
     return h('div.add-row', null,
       h('strong', null, '+ Thêm vị trí khác / điều chuyển'),
       select({ 'data-k': b.id + '.addRole', 'aria-label': 'Chức danh cần thêm', onchange: (e) => (addRole[b.id] = e.target.value) },
@@ -283,13 +299,9 @@
           const q = C.qualifications(p);
           const role = addRole[b.id] || q.find((r) => !((r === 'Thuyền trưởng' || r === 'Máy trưởng') && has(r))) || q[0] || 'Phục vụ';
           delete addRole[b.id];
-          ctx.save((t) => {
-            for (const id in t.boats) t.boats[id].crew = t.boats[id].crew.filter((c) => c.id !== p.id);
-            t.boats[b.id].crew.push({ id: p.id, role });
-          });
+          ctx.save((t) => placeMember(t, b.id, p.id, role));
         },
-      }, h('option', { value: '' }, '— Chọn người —'), freeGroups(ctx, b),
-      group('Chuyển từ tàu đang chạy khác', elsewhere, (p) => opt(ctx, b, p, `${p.name} · ${C.primaryRole(p)} · đang ở ${ctx.assigned.get(p.id).name}`))));
+      }, h('option', { value: '' }, '— Chọn người —'), freeGroups(ctx, b)));
   }
 
   function crewPanel(b, ctx) {
