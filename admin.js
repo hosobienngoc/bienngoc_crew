@@ -291,7 +291,7 @@
   /* Tốc độ và lưu trữ: đo trước khi tối ưu; chuyển dữ liệu cũ sang file Sheet "Lưu trữ 20xx". */
   let speedOpen = false;
   let archive = null;
-  const ACTION_NAMES = { pull: 'Tải dữ liệu', push: 'Lưu thay đổi', login: 'Đăng nhập', 'image.upload': 'Gửi ảnh', 'roster.upload': 'Gửi ảnh danh bạ', 'roster.read': 'Đọc ảnh danh bạ', 'archive.run': 'Lưu trữ' };
+  const ACTION_NAMES = { pull: 'Tải dữ liệu', push: 'Lưu thay đổi', 'push (loạt lớn)': 'Lưu hàng loạt (trên 20 thay đổi)', 'push: chờ khoá': '↳ Lưu: chờ máy chủ rảnh', 'push: xử lý': '↳ Lưu: xử lý thay đổi', 'push: ghi bảng': '↳ Lưu: ghi vào bảng', 'push: ghi nhật ký': '↳ Lưu: ghi nhật ký', login: 'Đăng nhập', 'image.upload': 'Gửi ảnh', 'roster.upload': 'Gửi ảnh danh bạ', 'roster.read': 'Đọc ảnh danh bạ', 'archive.run': 'Lưu trữ' };
   async function archiveLoad() {
     archive = { loading: true };
     try { archive = await Store.call('archive.info'); } catch (e) { archive = { error: e.message }; }
@@ -323,6 +323,30 @@
       const pending = Object.values(years).reduce((n, x) => n + x, 0);
       const bad = Object.values(archive.plan.tables).reduce((n, t) => n + (t.bad || 0), 0);
       const badFiles = archive.info.badFiles || 0;
+      // Tháng 1: đã chốt công năm trước thì lưu trữ ngay, không cần đợi sang tháng 2.
+      const early = archive.early;
+      const earlyYears = {};
+      if (early) for (const t of Object.values(early.tables)) for (const [y, n] of Object.entries(t.years)) earlyYears[y] = (earlyYears[y] || 0) + n;
+      const earlyCount = Object.values(earlyYears).reduce((n, x) => n + x, 0);
+      const earlyBox = early && earlyCount ? h('div.note', { id: 'archiveEarly' },
+        h('p', null, h('strong', null, `Đã chốt công năm ${early.year}?`), ` Bảng đang giữ ${earlyCount} dòng của năm ${early.year} (${Object.entries(earlyYears).map(([y, n]) => `năm ${y}: ${n}`).join(', ')}). Bấm nút dưới để lưu trữ ngay: hệ thống làm một bản sao lưu cuối năm (không tự xoá), chuyển dữ liệu sang file "Lưu trữ ${early.year}", kiểm tra lại rồi mới dọn khỏi bảng đang dùng.`),
+        h('p.muted', null, `Sau khi lưu trữ, bảng công và báo cáo năm ${early.year} không còn xem được trên ứng dụng (mở file "Lưu trữ ${early.year}" để xem). Hãy xuất Excel bảng công và số khách năm ${early.year} trước nếu cần.`),
+        button(`Lưu trữ năm ${early.year} ngay`, async () => {
+          if (!(await confirmBox(`Lưu trữ năm ${early.year} ngay`, `Hệ thống tạo bản sao lưu cuối năm rồi chuyển ${earlyCount} dòng của năm ${early.year} sang file "Lưu trữ ${early.year}". Sau đó bảng công năm ${early.year} không xem được trên ứng dụng nữa. Bạn đã chốt công và xuất Excel cần thiết chưa?`, 'Lưu trữ ngay'))) return;
+          try {
+            const r = await Store.call('archive.run', { early: true });
+            toast(`Đã lưu trữ năm ${early.year}: ${r.result.moved.trips || 0} ngày chạy tàu, ${r.result.moved.adjust || 0} dòng công sửa. Đã có bản sao lưu cuối năm.`, 'ok');
+            archive = null;
+            await Store.sync();
+            healthLoad();
+            archiveLoad();
+          } catch (e) { toast(e.message, 'bad'); }
+        }, '', { id: 'archiveEarlyRun' })) : null;
+      const backups = archive.info.backups || [];
+      const backupBox = h('div', { id: 'backupBox' }, h('h4', null, 'Bản sao lưu'),
+        h('p.muted', null, 'Mỗi đêm hệ thống tự sao lưu toàn bộ (giữ các bản gần nhất). Mỗi lần lưu trữ cũng sao lưu trước. Bản "CuoiNam" là bản cuối năm, hệ thống không tự xoá.'),
+        backups.length ? h('ul.rows', null, backups.map((b) => h('li', null, h('div', null, h('strong', null, b.name), b.yearEnd ? h('span.badge.ok', null, ' Cuối năm') : null),
+          b.url ? h('a.btn', { href: b.url, target: '_blank', rel: 'noopener' }, 'Mở file') : null))) : h('p.muted', null, 'Chưa có bản sao lưu nào.'));
       return h('div', { id: 'archiveBox' },
         h('p.muted', null, `Bảng đang dùng chỉ giữ một năm (hiện từ ${archive.plan.cut}); riêng tháng 1 giữ thêm cả năm trước để còn chốt công. Sang năm mới, chuyến và công sửa tay của năm trước tự chuyển sang file Sheet riêng tên "Lưu trữ <năm>" (chỉ để xem, có thêm trang tổng hợp số khách theo tháng và tàu). Bảng công trên ứng dụng chỉ xem được trong khoảng đang dùng; muốn xem năm cũ thì mở file lưu trữ.`),
         h('p', { id: 'archivePending' }, pending ? `Đang chờ chuyển: ${pending} dòng (${Object.entries(years).map(([y, n]) => `năm ${y}: ${n}`).join(', ')}).` : 'Không có dòng nào cần chuyển.'),
@@ -337,18 +361,21 @@
               archiveLoad();
             } catch (e) { toast(e.message, 'bad'); }
           }, 'danger', { id: 'archiveCleanBad' })) : null,
+        earlyBox,
         archive.info.files.length ? h('ul.rows', { id: 'archiveFiles' }, archive.info.files.map((f) => h('li', null, h('div', null, h('strong', null, 'Lưu trữ ' + f.year)),
           f.url ? h('a.btn', { href: f.url, target: '_blank', rel: 'noopener' }, 'Mở file') : h('span.muted', null, 'Không mở được')))) : h('p.muted', null, 'Chưa có file lưu trữ nào.'),
         button('Lưu trữ ngay', async () => {
           if (!(await confirmBox('Lưu trữ dữ liệu cũ', `Hệ thống sao lưu trước, rồi chuyển ${pending} dòng cũ sang file "Lưu trữ" theo năm và kiểm tra lại trước khi dọn khỏi bảng đang dùng.`, 'Lưu trữ'))) return;
           try {
             const r = await Store.call('archive.run');
-            toast(`Đã chuyển ${r.result.moved.trips || 0} ngày chạy tàu và ${r.result.moved.adjust || 0} dòng công sửa.`, 'ok');
+            const n = (r.result.moved.trips || 0) + (r.result.moved.adjust || 0);
+            toast(n ? `Đã chuyển ${r.result.moved.trips || 0} ngày chạy tàu và ${r.result.moved.adjust || 0} dòng công sửa.` : `Chưa có gì để chuyển (bảng đang giữ từ ${r.result.cut}). Đã sao lưu trước.`, 'ok');
             archive = null;
             healthLoad();
             archiveLoad();
           } catch (e) { toast(e.message, 'bad'); }
-        }, '', { id: 'archiveRun' }));
+        }, '', { id: 'archiveRun' }),
+        backupBox);
     })();
     return h('details.card', { id: 'speedCard', open: speedOpen, ontoggle: (e) => { speedOpen = e.target.open; } },
       h('summary', null, 'Tốc độ và lưu trữ', hit ? h('span.badge.bad', null, ` ${hit} mục chạm ngưỡng`) : perf ? h('span.badge.ok', null, ' Ổn') : null),
