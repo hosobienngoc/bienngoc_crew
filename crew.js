@@ -4,7 +4,8 @@
   const { h, select, field, button, badge, toast, download, modal, confirmBox } = UI;
   const C = Core;
   const S = Store.state;
-  const filter = { boat: '', q: '', status: 'working', alert: false, missing: '', area: '' };
+  /* Bộ lọc đang chọn ở trang Nhân sự: dùng làm giá trị mặc định khi thêm người mới. */
+  const fs = () => (Views.hr && Views.hr.state) || {};
   const stat = { page: 1, open: true, bucket: 'all' };
   const STAT_PAGE = 10;
   const has = (v) => String(v == null ? '' : v).trim() !== '';
@@ -178,41 +179,8 @@
     return { rows, noExpiry };
   }
 
-  Views.crew = function (root) {
-    const data = S.view;
-    const edit = App.canEdit();
-    const today = C.todayISO();
-    const boatName = (id) => data.boats.find((b) => b.id === id)?.name || 'Chưa phân tàu';
-    const q = filter.q.trim().toLocaleLowerCase('vi');
-    const list = C.sortPeople(data.crew.filter((p) =>
-      C.isBoatCrew(p) &&
-      (!filter.boat || (filter.boat === '-' ? !p.boatId : p.boatId === filter.boat)) &&
-      (!filter.area || (C.areaOf(p) || {}).id === filter.area || (filter.area === '-' && !C.areaOf(p))) &&
-      (!filter.status || (p.employmentStatus || 'working') === filter.status) &&
-      (!filter.alert || alerts(p, today).length) &&
-      (!filter.missing || missingOf(p).some(([k]) => k === filter.missing)) &&
-      (!q || [p.name, p.doc, p.phone, p.contractNumber, p.employeeCode].some((x) => String(x || '').toLocaleLowerCase('vi').includes(q)))), data.boats);
-
-    root.append(statsPanel(data, today, boatName));
-    root.append(h('div.toolbar', null,
-      select({ 'data-k': 'crew.boat', 'aria-label': 'Tàu', onchange: (e) => { filter.boat = e.target.value; App.render(); } }, [['', 'Tất cả tàu'], ...data.boats.map((b) => [b.id, b.name]), ['-', 'Chưa phân tàu']], filter.boat),
-      select({ 'data-k': 'crew.status', 'aria-label': 'Trạng thái', onchange: (e) => { filter.status = e.target.value; App.render(); } }, [['', 'Mọi trạng thái'], ...Object.entries(C.EMPLOYMENT)], filter.status),
-      h('input', { type: 'search', 'data-k': 'crew.q', id: 'crewSearch', placeholder: 'Tên, mã NV, CCCD, điện thoại…', value: filter.q, onchange: (e) => { filter.q = e.target.value; App.render(); } }),
-      h('label.check', null, h('input', { type: 'checkbox', checked: filter.alert, onchange: (e) => { filter.alert = e.target.checked; App.render(); } }), 'Sắp/đã hết hạn'),
-      filter.missing ? button(`Đang lọc: thiếu ${(MISSING.find((m) => m[0] === filter.missing) || [])[1]} ✕`, () => { filter.missing = ''; App.render(); }, 'chip-on', { id: 'clearMissing' }) : null,
-      h('span.grow.total-count', null, `${list.length} người`),
-      button('Xuất Excel (chọn cột)', () => ExportCols.dialog(list, data, 'BienNgoc_ThuyenVien.xlsx'), '', { id: 'exportPick' }),
-      button('Xuất theo mẫu tổng hợp', async () => download(await Excel.overview(list, data), 'BienNgoc_TongHopThuyenVien.xlsx'), '', { id: 'exportOverview' }),
-      button('Xuất danh mục chuẩn', async () => download(await Excel.directory(list), 'BienNgoc_DanhMucThuyenVien.xlsx'), 'ghost', { title: 'Đủ cột theo mẫu chuẩn, dùng để lưu trữ hoặc nhập lại' }),
-      edit ? button('+ Thêm thuyền viên', () => editor(null), 'primary', { id: 'addCrew' }) : null));
-
-    root.append(h('div.scroll-x.cards-wrap', null, h('table.list.cards', null,
-      h('thead', null, h('tr', null, ['STT', 'Mã NV', 'Họ và tên', 'Chức vụ theo hợp đồng', 'Tàu / khu vực', 'Ngày sinh', 'CCCD', 'Điện thoại', 'Trạng thái', 'Cần chú ý'].map((x) => h('th', null, x)))),
-      h('tbody', null, list.map((p, i) => h('tr', { tabindex: 0, 'data-crew': p.id, onclick: () => editor(p.id), onkeydown: (e) => e.key === 'Enter' && editor(p.id) },
-        h('td.stt', null, String(i + 1)), h('td', { 'data-label': 'Mã NV', class: 'code' }, p.employeeCode || '—'), h('td', null, h('strong', null, p.name)), h('td', { 'data-label': 'Chức vụ HĐ' }, p.department || '—'), h('td', { 'data-label': 'Tàu / khu vực' }, C.isBoatCrew(p) ? boatName(p.boatId) : (C.areaOf(p) || {}).name || '—'), h('td', { 'data-label': 'Ngày sinh' }, p.dob), h('td', { 'data-label': 'CCCD' }, p.doc), h('td', { 'data-label': 'Điện thoại' }, p.phone),
-        h('td', { 'data-label': 'Trạng thái' }, C.EMPLOYMENT[p.employmentStatus || 'working']),
-        h('td', null, alerts(p, today).map(([t, tone]) => badge(t, tone)))))))));
-  };
+  /* Trang riêng đã gộp vào "Nhân sự" (web/hr.js); đây chỉ còn là lối vào cũ. */
+  Views.crew = function (root) { Views.hr(root); };
 
   /* Thống kê hồ sơ: quân số, hạn giấy tờ, thông tin còn thiếu của người đang làm việc. */
   function boatDeadlineTable(data, working, items, boatName) {
@@ -228,7 +196,8 @@
       h('tbody', null, rows.map((r) => h('tr', null, h('th.name', null, r[0]), r.slice(1).map((n, i) => h('td.num', { class: n && i >= 1 && i <= 2 ? 'bad' : '' }, String(n))))))));
   }
 
-  function statsPanel(data, today, boatName) {
+  /* Tab "Hạn giấy tờ": quân số, hạn bằng cấp và hợp đồng của thuyền viên trên tàu. */
+  function deadlinePanel(data, today, boatName) {
     const all = data.crew.filter(C.isBoatCrew);
     const working = all.filter((p) => (p.employmentStatus || 'working') === 'working');
     const count = (st) => all.filter((p) => (p.employmentStatus || 'working') === st).length;
@@ -242,10 +211,8 @@
     stat.page = Math.min(Math.max(1, stat.page), pages);
     const slice = shown.slice((stat.page - 1) * STAT_PAGE, stat.page * STAT_PAGE);
     const tile = (num, label, tone, attrs) => h('div.stat-tile', Object.assign({ class: tone || '' }, attrs), h('b', null, String(num)), h('span', null, label));
-    const missCounts = MISSING.map(([k, label, f]) => [k, label, working.filter(f).length]);
-    const maxMiss = Math.max(1, ...missCounts.map((x) => x[2]));
-    return h('details.card.crew-stats', { id: 'crewStats', open: stat.open, ontoggle: (e) => { stat.open = e.target.open; } },
-      h('summary', null, h('h2', null, 'Thống kê hồ sơ'), h('span.muted', null, `${working.length} người đang làm việc · ${items.filter((x) => x.n < 0).length} giấy tờ hết hạn · ${working.length - full} hồ sơ còn thiếu`)),
+    return h('div.stack.crew-stats', { id: 'crewStats' },
+      h('p.muted', null, 'Thuyền viên trên tàu (không gồm văn phòng và tổ dịch vụ). Hợp đồng của mọi khu vực xem ở tab "Hợp đồng".'),
       h('div.stat-tiles', null,
         tile(working.length, 'Đang làm việc'), tile(count('paused'), 'Tạm nghỉ'), tile(count('left'), 'Đã nghỉ việc'),
         tile(`${full}/${working.length}`, 'Hồ sơ đủ thông tin', full === working.length ? 'ok' : 'warn')),
@@ -261,10 +228,18 @@
           h('td', null, h('strong', null, x.p.name)), h('td', null, boatName(x.p.boatId)), h('td', null, x.what), h('td', null, C.viDate(C.toISO(x.date))),
           h('td', null, badge(x.n < 0 ? `Quá ${-x.n} ngày` : x.n === 0 ? 'Hết hạn hôm nay' : `${x.n} ngày`, x.n <= 30 ? 'bad' : 'warn'))))))) : h('p.muted', null, 'Không có giấy tờ nào ở mức này.'),
       shown.length > STAT_PAGE ? h('div.pager', null, h('span.muted', null, `${(stat.page - 1) * STAT_PAGE + 1}–${Math.min(shown.length, stat.page * STAT_PAGE)} / ${shown.length}`),
-        button('‹ Trước', () => { stat.page--; App.render(); }, '', { disabled: stat.page <= 1 }), h('span.pg-now', null, `Trang ${stat.page}/${pages}`), button('Sau ›', () => { stat.page++; App.render(); }, '', { disabled: stat.page >= pages })) : null,
-      h('h3.stat-title', null, 'Thông tin còn thiếu (người đang làm việc)'),
-      h('p.muted', null, 'Bấm một dòng để lọc danh sách bên dưới những người còn thiếu mục đó.'),
-      h('div.miss-list', null, missCounts.map(([k, label, n]) => h('button', { type: 'button', class: 'miss-row' + (filter.missing === k ? ' on' : '') + (n ? '' : ' done'), 'data-miss': k, disabled: !n, onclick: () => { Object.assign(filter, { missing: k, status: 'working', boat: '', q: '', alert: false }); App.render(); } },
+        button('‹ Trước', () => { stat.page--; App.render(); }, '', { disabled: stat.page <= 1 }), h('span.pg-now', null, `Trang ${stat.page}/${pages}`), button('Sau ›', () => { stat.page++; App.render(); }, '', { disabled: stat.page >= pages })) : null);
+  }
+
+  /* Tab "Thiếu thông tin": mỗi dòng là một mục còn thiếu; bấm để lọc danh sách những người thiếu mục đó. */
+  function missingPanel(data, pick, current) {
+    const working = data.crew.filter((p) => (p.employmentStatus || 'working') === 'working');
+    const missCounts = MISSING.map(([k, label, f]) => [k, label, working.filter(f).length]);
+    const maxMiss = Math.max(1, ...missCounts.map((x) => x[2]));
+    return h('div.stack', { id: 'missingPanel' },
+      h('h3.stat-title', null, 'Thông tin còn thiếu (người đang làm việc, mọi khu vực)'),
+      h('p.muted', null, 'Bấm một dòng để xem danh sách những người còn thiếu mục đó.'),
+      h('div.miss-list', null, missCounts.map(([k, label, n]) => h('button', { type: 'button', class: 'miss-row' + (current === k ? ' on' : '') + (n ? '' : ' done'), 'data-miss': k, disabled: !n, onclick: () => pick(k) },
         h('span.miss-name', null, label), h('span.miss-bar', null, h('i', { class: 'bw' + Math.round((n / maxMiss) * 10) })), h('b', null, n ? `${n}/${working.length}` : '✓ đủ')))));
   }
 
@@ -272,7 +247,8 @@
   Views.crew.open = (id) => editor(id);
   Views.crew.add = (areaId) => editor(null, areaId);
   Views.crew.importDialog = () => importDialog();
-  Views.crew.showAlerts = () => Object.assign(filter, { boat: '', q: '', status: 'working', alert: true, missing: '' });
+  Views.crew.parts = { MISSING, missingOf, deadlinePanel, missingPanel, alertsOf: alerts };
+  Views.crew.directory = (list) => Excel.directory(list);
 
   /* Mã nhân viên kế tiếp theo khu vực của hồ sơ (chỉ để gợi ý/ghi nhận; máy chủ cấp mã chính thức nếu trùng). */
   const codeSeq = () => (((S.view.settings || []).find((x) => x.id === 'codeseq') || {}).value) || {};
@@ -285,7 +261,7 @@
     const data = S.view;
     const edit = App.canEdit();
     const existing = id ? data.crew.find((p) => p.id === id) : null;
-    const p = existing ? C.clone(existing) : { id: Store.newId('crew'), name: '', area: areaId || '', boatId: areaId && !(C.AREAS.find((a) => a.id === areaId) || {}).boats ? '' : (filter.boat && filter.boat !== '-' ? filter.boat : ''), primaryRole: '', concurrentRoles: [], certificates: [], employmentStatus: 'working', nationality: 'Việt Nam', issuingCountry: 'Việt Nam', area: filter.area && filter.area !== '-' ? filter.area : (filter.boat && filter.boat !== '-' ? (C.AREAS.find((a) => a.boats) || {}).id || '' : '') };
+    const p = existing ? C.clone(existing) : { id: Store.newId('crew'), name: '', area: areaId || '', boatId: areaId && !(C.AREAS.find((a) => a.id === areaId) || {}).boats ? '' : (fs().boat && fs().boat !== '-' ? fs().boat : ''), primaryRole: '', concurrentRoles: [], certificates: [], employmentStatus: 'working', nationality: 'Việt Nam', issuingCountry: 'Việt Nam', area: fs().area && fs().area !== '-' ? fs().area : (fs().boat && fs().boat !== '-' ? (C.AREAS.find((a) => a.boats) || {}).id || '' : '') };
     delete p.images;
     p.primaryRole = C.primaryRole(p);
     p.concurrentRoles = C.qualifications(p).filter((r) => r !== p.primaryRole);
@@ -793,5 +769,4 @@
       (done) => [button(edit ? 'Huỷ' : 'Đóng', done), edit ? button('Lưu hồ sơ', () => save(true), 'primary', { id: 'saveCrew' }) : null],
       { wide: true, onClose: () => (Views.onImage = null) });
   }
-  Views.crew.prefs = { state: filter, keys: ['boat', 'status'] };
 })();

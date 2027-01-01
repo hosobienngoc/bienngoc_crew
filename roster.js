@@ -113,7 +113,7 @@
     const key = `${r.id}|${r.read.at}`;
     if (!picks.has(key)) picks.set(key, C.matchRoster(r.read.rows, data.crew, b.id));
     const list = picks.get(key);
-    const people = data.crew.filter((p) => (p.employmentStatus || 'working') !== 'left').sort(C.byName);
+    const people = data.crew.filter((p) => C.isBoatCrew(p) && (p.employmentStatus || 'working') !== 'left').sort(C.byName);
     const boatName = (id) => data.boats.find((x) => x.id === id)?.name || 'Chưa phân tàu';
     const away = (id) => C.leaveOn(data.leaves, id, date);
     const elsewhere = (id) => trip.selected.filter((x) => x !== b.id).find((x) => trip.boats[x].crew.some((m) => m.id === id));

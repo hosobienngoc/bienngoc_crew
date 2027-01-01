@@ -3,7 +3,7 @@
   'use strict';
   const { h, button, field, toast, modal, confirmBox } = UI;
   const C = Core;
-  const APP_BUILD = '1.48.4';
+  const APP_BUILD = '1.49.0';
 
   /* Các tệp của ứng dụng phải cùng một phiên bản. Nếu trình duyệt còn giữ tệp cũ (hoặc tải lên GitHub thiếu tệp),
      báo rõ và cho tải lại bản mới thay vì để trang lỗi khó hiểu. */
@@ -40,8 +40,7 @@
     { id: 'plan', label: 'Lịch nghỉ dự kiến', short: 'Dự kiến', icon: '🗓', group: 'ops', roles: ['admin', 'coord', 'staff', 'manager'] },
     { id: 'attendance', label: 'Bảng công', icon: '▦', group: 'time', roles: ['admin', 'coord', 'staff', 'manager'], prim: ['admin', 'coord', 'staff', 'manager'] },
     { id: 'leave', label: 'Báo nghỉ', icon: '📅', group: 'time', roles: ['admin', 'coord', 'staff', 'manager'], prim: ['admin', 'coord', 'staff'] },
-    { id: 'crew', label: 'Hồ sơ thuyền viên', short: 'Hồ sơ', icon: '👤', group: 'hr', roles: ['admin', 'coord', 'manager'], prim: ['manager'] },
-    { id: 'hr', label: 'Nhân sự', icon: '🧾', group: 'hr', roles: ['admin', 'coord', 'manager'] },
+    { id: 'hr', label: 'Nhân sự', icon: '👤', group: 'hr', roles: ['admin', 'coord', 'manager'], prim: ['manager'] },
     { id: 'proposals', label: 'Đề xuất', icon: '✉', group: 'hr', roles: ['admin', 'coord', 'manager'] },
     { id: 'certs', label: 'Thuyền viên', icon: '🎓', group: 'hr', roles: ['staff'] },
     { id: 'admin', label: 'Quản trị', icon: '⚙', group: 'sys', roles: ['admin'] },
@@ -53,6 +52,7 @@
     canEdit: () => S.user && (S.user.role === 'admin' || S.user.role === 'coord'),
     render: scheduleRender,
     go(page) {
+      if (page === 'crew') page = 'hr'; // "Hồ sơ thuyền viên" đã gộp vào "Nhân sự"
       app.page = page;
       history.replaceState(null, '', '#' + page);
       renderNow();
@@ -80,6 +80,7 @@
     Core.applyRoles(S.view && S.view.settings);
     Core.applyAreas(S.view && S.view.settings);
     Core.applyAttCodes(S.view && S.view.settings);
+    if (app.page === 'crew') app.page = 'hr';
     const items = MENU.filter((m) => m.roles.includes(S.user.role));
     if (!items.some((m) => m.id === app.page)) app.page = items[0].id;
 

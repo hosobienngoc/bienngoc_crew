@@ -90,7 +90,7 @@
     const hiddenCount = list.length - visible.length;
     const update = (fn) => { fn(st); saveState(st); App.render(); };
     const when = (iso) => { const d = new Date(iso); return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
-    const open = (n) => { st.seen.add(n.id); saveState(st); App.go('crew'); setTimeout(() => Views.crew.open && Views.crew.open(n.personId), 0); };
+    const open = (n) => { st.seen.add(n.id); saveState(st); Views.crew.open(n.personId); };
     const row = (n, isFresh) => h('li', { 'data-notice': n.id, class: isFresh ? 'fresh' : 'read' },
       h('span', null, h('strong', null, n.personName), ` (${n.boatName || 'chưa phân tàu'}) · ${n.certType || 'bằng cấp'} · ${when(n.at)} · ${n.by}`,
         h('small', { class: 'muted block' }, n.changes.join('; '))),
@@ -136,7 +136,7 @@
     const noExpiry = working.filter((p) => (p.certificates || []).some((c) => c.number && !C.toISO(c.expiry)));
     const noDoc = working.filter((p) => !p.doc || !p.dob);
     const state = !day ? 'Chưa lập' : day.trip.locked ? 'Đã chốt' : 'Bản nháp';
-    const showAlerts = () => { Views.crew.showAlerts(); App.go('crew'); };
+    const showAlerts = () => { Views.hr.show({ alert: true }); App.go('hr'); };
 
     const sailing = data.boats.filter((b) => !C.isParked(data, today, b.id));
     const photos = sailing.map((b) => ({ b, r: Roster.find(today, b.id) })).filter((x) => x.r);
@@ -180,7 +180,7 @@
     const birthdays = allWorking.map((p) => ({ p, d: C.toISO(p.dob) })).filter((x) => x.d && x.d.slice(5) === today.slice(5) && x.d < today)
       .sort((a, b) => a.p.name.localeCompare(b.p.name, 'vi'));
     if (birthdays.length) {
-      add(`Sinh nhật hôm nay (${birthdays.length}): ${birthdays.map((x) => `${x.p.name} (${boatName(data, x.p.boatId) || (C.areaOf(x.p) || {}).name || 'chưa phân tàu'}, ${Number(today.slice(0, 4)) - Number(x.d.slice(0, 4))} tuổi)`).join('; ')}.`, 'Xem hồ sơ', () => App.go('crew'));
+      add(`Sinh nhật hôm nay (${birthdays.length}): ${birthdays.map((x) => `${x.p.name} (${boatName(data, x.p.boatId) || (C.areaOf(x.p) || {}).name || 'chưa phân tàu'}, ${Number(today.slice(0, 4)) - Number(x.d.slice(0, 4))} tuổi)`).join('; ')}.`, 'Xem hồ sơ', () => App.go('hr'));
       todo[todo.length - 1].dataset.todo = 'birthday';
     }
     const tomorrow = C.addDays(today, 1);
@@ -197,8 +197,8 @@
     if (noGuests) add(`${noGuests} chuyến hôm qua chưa có số khách (có thể bỏ qua nếu không tìm lại được số liệu).`, 'Nhập số khách', () => App.go('guests'));
     if (proposalsOpen) add(`${proposalsOpen} đề xuất thay đổi thông tin đang chờ xử lý.`, edit ? 'Xử lý' : 'Xem', () => App.go('proposals'));
     if (expired.length) add(`${expired.length} người có bằng hoặc hợp đồng đã hết hạn: ${names(expired.map((x) => x.p))}.`, 'Xem hồ sơ', showAlerts);
-    if (noExpiry.length) add(`${noExpiry.length} người có bằng chưa nhập ngày hết hạn.`, 'Xem hồ sơ', () => App.go('crew'));
-    if (noDoc.length) add(`${noDoc.length} hồ sơ thiếu CCCD hoặc ngày sinh: ${names(noDoc)}.`, 'Xem hồ sơ', () => App.go('crew'));
+    if (noExpiry.length) add(`${noExpiry.length} người có bằng chưa nhập ngày hết hạn.`, 'Xem hồ sơ', () => { Views.hr.show({ sec: 'missing' }); App.go('hr'); });
+    if (noDoc.length) add(`${noDoc.length} hồ sơ thiếu CCCD hoặc ngày sinh: ${names(noDoc)}.`, 'Xem hồ sơ', () => { Views.hr.show({ missing: 'doc' }); App.go('hr'); });
     todoSlot.replaceWith(card(edit ? 'Việc cần làm hôm nay' : 'Cần chú ý hôm nay', todo.length ? `${todo.length} việc` : null,
       todo.length ? h('ul.todo', { id: 'homeTodo' }, todo) : h('p.note.ok', { id: 'homeTodo' }, 'Không còn việc tồn đọng.')));
 
@@ -254,7 +254,7 @@
     /* Nhân sự */
     root.append(h('h3.section', null, 'Nhân sự'));
     const count = (status) => data.crew.filter((p) => (p.employmentStatus || 'working') === status).length;
-    root.append(h('div.tiles', null, Object.entries(C.EMPLOYMENT).map(([key, label]) => tile(key, count(key), label, '', '', () => App.go('crew')))));
+    root.append(h('div.tiles', null, Object.entries(C.EMPLOYMENT).map(([key, label]) => tile(key, count(key), label, '', '', () => { Views.hr.show({ status: key }); App.go('hr'); }))));
     const cols3 = h('div.dash-cols');
     root.append(cols3);
     const roles = [...new Set([...C.REPORT_ROLES, ...working.map((p) => C.primaryRole(p) || 'Chưa rõ')])];
