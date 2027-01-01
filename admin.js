@@ -291,7 +291,7 @@
   /* Tốc độ và lưu trữ: đo trước khi tối ưu; chuyển dữ liệu cũ sang file Sheet "Lưu trữ 20xx". */
   let speedOpen = false;
   let archive = null;
-  const ACTION_NAMES = { pull: 'Tải dữ liệu', push: 'Lưu thay đổi', 'push (loạt lớn)': 'Lưu hàng loạt (trên 20 thay đổi)', 'push: chờ khoá': '↳ Lưu: chờ máy chủ rảnh', 'push: xử lý': '↳ Lưu: xử lý thay đổi', 'push: ghi bảng': '↳ Lưu: ghi vào bảng', 'push: ghi nhật ký': '↳ Lưu: ghi nhật ký', login: 'Đăng nhập', 'image.upload': 'Gửi ảnh', 'roster.upload': 'Gửi ảnh danh bạ', 'roster.read': 'Đọc ảnh danh bạ', 'archive.run': 'Lưu trữ' };
+  const ACTION_NAMES = { pull: 'Tải dữ liệu', push: 'Lưu thay đổi', 'push (loạt lớn)': 'Lưu hàng loạt (trên 20 thay đổi)', 'push: chờ khoá': '↳ Lưu: chờ máy chủ rảnh', 'push: xử lý': '↳ Lưu: xử lý thay đổi', 'push: ghi bảng': '↳ Lưu: ghi vào bảng', 'push: ghi nhật ký': '↳ Lưu: ghi nhật ký', login: 'Đăng nhập', 'image.upload': 'Gửi ảnh', 'roster.upload': 'Gửi ảnh danh bạ', 'roster.read': 'Đọc ảnh danh bạ', 'archive.run': 'Lưu trữ', 'pull (xem năm cũ)': 'Tải dữ liệu có xem năm cũ' };
   async function archiveLoad() {
     archive = { loading: true };
     try { archive = await Store.call('archive.info'); } catch (e) { archive = { error: e.message }; }
@@ -330,9 +330,9 @@
       const earlyCount = Object.values(earlyYears).reduce((n, x) => n + x, 0);
       const earlyBox = early && earlyCount ? h('div.note', { id: 'archiveEarly' },
         h('p', null, h('strong', null, `Đã chốt công năm ${early.year}?`), ` Bảng đang giữ ${earlyCount} dòng của năm ${early.year} (${Object.entries(earlyYears).map(([y, n]) => `năm ${y}: ${n}`).join(', ')}). Bấm nút dưới để lưu trữ ngay: hệ thống làm một bản sao lưu cuối năm (không tự xoá), chuyển dữ liệu sang file "Lưu trữ ${early.year}", kiểm tra lại rồi mới dọn khỏi bảng đang dùng.`),
-        h('p.muted', null, `Sau khi lưu trữ, bảng công và báo cáo năm ${early.year} không còn xem được trên ứng dụng (mở file "Lưu trữ ${early.year}" để xem). Hãy xuất Excel bảng công và số khách năm ${early.year} trước nếu cần.`),
+        h('p.muted', null, `Sau khi lưu trữ, bảng công và số khách năm ${early.year} vẫn xem lại được trên ứng dụng (chỉ xem, không sửa được), hoặc mở file "Lưu trữ ${early.year}". Nên chốt công xong hẳn rồi mới lưu trữ.`),
         button(`Lưu trữ năm ${early.year} ngay`, async () => {
-          if (!(await confirmBox(`Lưu trữ năm ${early.year} ngay`, `Hệ thống tạo bản sao lưu cuối năm rồi chuyển ${earlyCount} dòng của năm ${early.year} sang file "Lưu trữ ${early.year}". Sau đó bảng công năm ${early.year} không xem được trên ứng dụng nữa. Bạn đã chốt công và xuất Excel cần thiết chưa?`, 'Lưu trữ ngay'))) return;
+          if (!(await confirmBox(`Lưu trữ năm ${early.year} ngay`, `Hệ thống tạo bản sao lưu cuối năm rồi chuyển ${earlyCount} dòng của năm ${early.year} sang file "Lưu trữ ${early.year}". Sau đó năm ${early.year} chỉ xem, không sửa được nữa. Bạn đã chốt công xong chưa?`, 'Lưu trữ ngay'))) return;
           try {
             const r = await Store.call('archive.run', { early: true });
             toast(`Đã lưu trữ năm ${early.year}: ${r.result.moved.trips || 0} ngày chạy tàu, ${r.result.moved.adjust || 0} dòng công sửa. Đã có bản sao lưu cuối năm.`, 'ok');
@@ -348,7 +348,7 @@
         backups.length ? h('ul.rows', null, backups.map((b) => h('li', null, h('div', null, h('strong', null, b.name), b.yearEnd ? h('span.badge.ok', null, ' Cuối năm') : null),
           b.url ? h('a.btn', { href: b.url, target: '_blank', rel: 'noopener' }, 'Mở file') : null))) : h('p.muted', null, 'Chưa có bản sao lưu nào.'));
       return h('div', { id: 'archiveBox' },
-        h('p.muted', null, `Bảng đang dùng chỉ giữ một năm (hiện từ ${archive.plan.cut}); riêng tháng 1 giữ thêm cả năm trước để còn chốt công. Sang năm mới, chuyến và công sửa tay của năm trước tự chuyển sang file Sheet riêng tên "Lưu trữ <năm>" (chỉ để xem, có thêm trang tổng hợp số khách theo tháng và tàu). Bảng công trên ứng dụng chỉ xem được trong khoảng đang dùng; muốn xem năm cũ thì mở file lưu trữ.`),
+        h('p.muted', null, `Bảng đang dùng chỉ giữ một năm (hiện từ ${archive.plan.cut}); riêng tháng 1 giữ thêm cả năm trước để còn chốt công. Sang năm mới, chuyến và công sửa tay của năm trước tự chuyển sang file Sheet riêng tên "Lưu trữ <năm>" (chỉ để xem, có thêm trang tổng hợp số khách theo tháng và tàu). Muốn xem lại năm cũ cùng dữ liệu mới: vào Bảng công hoặc Số khách, chọn tháng hoặc năm cũ, hệ thống tự lấy từ file lưu trữ (chỉ xem, không sửa được; tải lần đầu hơi lâu).`),
         h('p', { id: 'archivePending' }, pending ? `Đang chờ chuyển: ${pending} dòng (${Object.entries(years).map(([y, n]) => `năm ${y}: ${n}`).join(', ')}).` : 'Không có dòng nào cần chuyển.'),
         bad || badFiles ? h('div.note.warn', { id: 'archiveBad' }, h('p', null, [bad ? `Có ${bad} dòng chuyến hoặc công mang ngày sai (năm ngoài 2000–2100, thường do gõ dở ô ngày), không được đưa vào lưu trữ. ` : '', badFiles ? `Có ${badFiles} file lưu trữ mang năm sai (do bản cũ lỡ tạo) chỉ chứa dữ liệu ngày sai.` : ''].join('')),
           button('Dọn dữ liệu ngày sai', async () => {

@@ -94,7 +94,7 @@
     };
     if (yearView && needYear()) Store.sync(needYear());
     const boats = S.view.boats.slice().sort((a, b) => (a.order || 0) - (b.order || 0));
-    const editable = App.canEdit();
+    const editable = App.canEdit() && !(S.archivedBefore && month + '-31' < S.archivedBefore);
     root.append(h('div.plan-bar', null,
       h('h2', null, 'Số khách theo tàu'),
       h('div.plan-nav', null,
@@ -108,7 +108,7 @@
           download(await Excel.guests(S.view, month.slice(0, 4)), `SoKhach_${month.slice(0, 4)}.xlsx`);
         }, '', { id: 'gExcel' }))));
     root.append(h('p.muted', null, 'Chỉ tính các ngày đã chốt danh sách. Ngày chưa có số khách để trống và được bỏ qua (không tính là 0). ' + (editable && !yearView ? 'Nhập hoặc sửa số khách ngay trong bảng; ô trống nghĩa là chưa có số liệu.' : '')));
-    if (S.archivedBefore && month + '-01' < S.archivedBefore) root.append(h('p.note.warn', { id: 'gArchived' }, `Dữ liệu trước tháng ${S.archivedBefore.slice(0, 7)} đã chuyển sang file "Lưu trữ" theo năm (xem trong Quản trị), nên không có trong bảng này.`));
+    if (S.archivedBefore && month + '-01' < S.archivedBefore) root.append(h('p.note', { id: 'gArchived' }, `Dữ liệu trước ${S.archivedBefore} được lấy từ file "Lưu trữ" theo năm, chỉ xem, không sửa được.`));
     if (S.from && month + '-01' < S.from && !S.online) root.append(h('p.note.warn', null, 'Dữ liệu tháng này chưa được tải. Kết nối mạng rồi chọn lại.'));
     root.append(yearView ? yearTable(boats) : monthTable(boats, editable));
   };

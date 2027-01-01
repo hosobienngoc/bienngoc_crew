@@ -226,9 +226,22 @@
   const MERGEABLE = ['trip.save', 'crew.save', 'boat.save', 'adjust.set', 'sheet.set', 'quota.set', 'leave.save', 'plan.save', 'plan.max'];
 
   /* Ghi một hay nhiều thay đổi: thấy ngay trên máy, gửi đi khi có mạng. */
+  /* Ngày đã chuyển sang file "Lưu trữ" chỉ để xem: chặn sửa ngay trên máy (máy chủ cũng chặn). */
+  function archivedDayOf(op) {
+    const cut = state.archivedBefore;
+    if (!cut) return '';
+    const d = op.type === 'trip.save' ? op.record && op.record.id : op.type === 'adjust.set' ? op.date : op.type === 'sheet.set' ? op.month + '-31' : '';
+    return d && String(d) < cut ? String(d) : '';
+  }
+
   async function change(ops) {
     for (const input of [].concat(ops)) {
       const op = Object.assign({ opId: newId('op'), status: 'queued', at: Date.now() }, input);
+      const oldDay = archivedDayOf(op);
+      if (oldDay) {
+        api.onNote(`Ngày ${oldDay.slice(0, 10)} đã chuyển sang file "Lưu trữ", chỉ xem, không sửa được.`, 'warn');
+        continue;
+      }
       if (isUpload(op)) {
         // Ảnh danh bạ mới thay ảnh cũ còn chưa gửi của cùng ngày, cùng tàu.
         if (op.type === 'roster.upload') state.outbox = state.outbox.filter((o) => !(o.type === 'roster.upload' && o.date === op.date && o.boatId === op.boatId && o.status !== 'sending'));

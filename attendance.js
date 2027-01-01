@@ -157,6 +157,7 @@
     if (filter.mode === 'roles') { rolesView(root, data, keys, people, boatName); return; }
     root.append(UI.kindNote('real', 'Bảng công: ngày đã chốt, báo nghỉ đã duyệt và công sửa tay. Không lấy từ lịch nghỉ dự kiến. Tổng công = mọi ngày đã có công mà không phải nghỉ (kể cả tàu đỗ X); Tổng nghỉ = P, PN, BU, RC, RO, Ô, TS, KP. Ngày chưa chốt công chưa được tính.'));
 
+    if (S.archivedBefore && filter.month + '-01' < S.archivedBefore) root.append(h('p.note', { id: 'attArchived' }, `Dữ liệu trước ${S.archivedBefore} được lấy từ file "Lưu trữ" theo năm, chỉ xem, không sửa được.`));
     if (S.from && filter.month + '-01' < S.from) root.append(h('p.note.warn', null, 'Tháng này chưa được tải đủ. Kết nối mạng rồi chọn lại.'));
     const drafts = data.trips.filter((t) => t.id.startsWith(filter.month) && !t.locked && t.id <= today).map((t) => Number(t.id.slice(8))).sort((a, b) => a - b);
     if (drafts.length) root.append(h('p.note.warn', null, `Ngày ${drafts.join(', ')} chưa chốt nên chưa được tính công.`));
