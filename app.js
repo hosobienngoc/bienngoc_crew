@@ -3,7 +3,7 @@
   'use strict';
   const { h, button, field, toast, modal, confirmBox } = UI;
   const C = Core;
-  const APP_BUILD = '1.46.2';
+  const APP_BUILD = '1.46.3';
 
   /* Các tệp của ứng dụng phải cùng một phiên bản. Nếu trình duyệt còn giữ tệp cũ (hoặc tải lên GitHub thiếu tệp),
      báo rõ và cho tải lại bản mới thay vì để trang lỗi khó hiểu. */
@@ -436,6 +436,19 @@
     addEventListener('scroll', () => { up.hidden = window.scrollY < 700; }, { passive: true });
   }
   conveniences();
+
+  /* Ô ngày/tháng: khi đang gõ dở năm (0002, 0020, 0202...) trình duyệt báo "đã đổi" với ngày vô lý. Bỏ qua các giá trị đó. */
+  function guardDates() {
+    const check = (e) => {
+      const t = e.target;
+      if (!t || t.tagName !== 'INPUT' || (t.type !== 'date' && t.type !== 'month') || !t.value) return;
+      const y = Number(t.value.slice(0, 4));
+      if (y < 1900 || y > 2100) e.stopImmediatePropagation();
+    };
+    document.addEventListener('change', check, true);
+    document.addEventListener('input', check, true);
+  }
+  guardDates();
 
   function fixViewport() {
     const nudge = () => {

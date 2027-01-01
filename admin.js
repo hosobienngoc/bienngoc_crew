@@ -321,9 +321,21 @@
       const years = {};
       for (const t of Object.values(archive.plan.tables)) for (const [y, n] of Object.entries(t.years)) years[y] = (years[y] || 0) + n;
       const pending = Object.values(years).reduce((n, x) => n + x, 0);
+      const bad = Object.values(archive.plan.tables).reduce((n, t) => n + (t.bad || 0), 0);
       return h('div', { id: 'archiveBox' },
         h('p.muted', null, `Bảng đang dùng chỉ giữ ${archive.info.months} tháng gần nhất (từ ${archive.plan.cut}). Chuyến và công sửa tay của thời gian trước đó được chuyển sang file Sheet riêng từng năm để chỉ xem; hệ thống tự làm việc này mỗi đêm. Bảng công trên ứng dụng chỉ xem được trong khoảng đang dùng; muốn xem năm cũ thì mở file lưu trữ.`),
         h('p', { id: 'archivePending' }, pending ? `Đang chờ chuyển: ${pending} dòng (${Object.entries(years).map(([y, n]) => `năm ${y}: ${n}`).join(', ')}).` : 'Không có dòng nào cần chuyển.'),
+        bad ? h('div.note.warn', { id: 'archiveBad' }, h('p', null, `Có ${bad} dòng chuyến hoặc công mang ngày sai (năm ngoài 2000–2100, thường do gõ dở ô ngày). Các dòng này không được đưa vào lưu trữ.`),
+          button('Xoá các dòng ngày sai', async () => {
+            if (!(await confirmBox('Xoá dòng ngày sai', `Hệ thống sao lưu trước, rồi xoá ${bad} dòng chuyến hoặc công có ngày sai. Dữ liệu ngày thật không bị ảnh hưởng.`, 'Xoá'))) return;
+            try {
+              const r = await Store.call('archive.cleanbad');
+              toast(`Đã xoá ${r.removed} dòng ngày sai.`, 'ok');
+              archive = null;
+              await Store.sync();
+              archiveLoad();
+            } catch (e) { toast(e.message, 'bad'); }
+          }, 'danger', { id: 'archiveCleanBad' })) : null,
         archive.info.files.length ? h('ul.rows', { id: 'archiveFiles' }, archive.info.files.map((f) => h('li', null, h('div', null, h('strong', null, 'Lưu trữ ' + f.year)),
           f.url ? h('a.btn', { href: f.url, target: '_blank', rel: 'noopener' }, 'Mở file') : h('span.muted', null, 'Không mở được')))) : h('p.muted', null, 'Chưa có file lưu trữ nào.'),
         button('Lưu trữ ngay', async () => {
