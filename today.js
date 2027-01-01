@@ -194,14 +194,18 @@
   }
 
   const boatNameOf = (ctx, id) => ctx.data.boats.find((x) => x.id === id)?.name || 'Chưa phân tàu';
+  /* Ô đã chọn chỉ ghi tên (chức danh đã có ở cột bên trái); trong danh sách chọn ghi thêm chức vụ và tàu. */
   const personLabel = (ctx, b, p) => `${p.name} · ${C.primaryRole(p)}${p.boatId === b.id ? '' : ' · ' + boatNameOf(ctx, p.boatId)}`;
   const opt = (ctx, b, p, label) => h('option', { value: p.id }, label || personLabel(ctx, b, p));
   const group = (label, people, make) => (people.length ? h('optgroup', { label }, people.map(make)) : null);
-  const freeGroups = (ctx, b) => {
-    const free = ctx.data.crew.filter((p) => C.isBoatCrew(p) && C.employedOn(p, ctx.trip.id) && !ctx.assigned.has(p.id) && !ctx.away.has(p.id)).sort(C.byName);
+  /* Người hợp chức danh của dòng đang chọn xếp trước. */
+  const fits = (p, role) => !!role && C.qualifications(p).map(C.normRole).includes(C.normRole(role));
+  const freeGroups = (ctx, b, role) => {
+    const free = ctx.data.crew.filter((p) => C.isBoatCrew(p) && C.employedOn(p, ctx.trip.id) && !ctx.assigned.has(p.id) && !ctx.away.has(p.id))
+      .sort((x, y) => (fits(y, role) - fits(x, role)) || C.byName(x, y));
     return [
-      group('Của tàu này', free.filter((p) => p.boatId === b.id), (p) => opt(ctx, b, p)),
-      group('Tàu khác / điều động', free.filter((p) => p.boatId !== b.id), (p) => opt(ctx, b, p)),
+      group('Của tàu này', free.filter((p) => p.boatId === b.id), (p) => opt(ctx, b, p, (fits(p, role) ? '★ ' : '') + personLabel(ctx, b, p))),
+      group('Tàu khác / điều động', free.filter((p) => p.boatId !== b.id), (p) => opt(ctx, b, p, (fits(p, role) ? '★ ' : '') + personLabel(ctx, b, p))),
     ];
   };
 
@@ -216,7 +220,7 @@
           ? h('select.person', {
               'data-k': k('slot.' + role), 'aria-label': `Chọn ${role} cho ${b.name}`,
               onchange: (e) => e.target.value && save((t) => t.boats[b.id].crew.push({ id: e.target.value, role })),
-            }, h('option', { value: '' }, '— Chưa phân công —'), freeGroups(ctx, b))
+            }, h('option', { value: '' }, '— Chưa phân công —'), freeGroups(ctx, b, role))
           : h('span.person.muted', null, '— Chưa phân công —'));
     }
     const p = ctx.crewById[m.id];
@@ -250,7 +254,7 @@
               if (e.target.value) boat.crew[i] = { id: e.target.value, role: x.role };
               else boat.crew.splice(i, 1);
             }),
-          }, opt(ctx, b, p), h('option', { value: '' }, '— Chưa phân công —'), freeGroups(ctx, b))
+          }, opt(ctx, b, p, p.name + (p.boatId === b.id ? '' : ' · ' + boatNameOf(ctx, p.boatId))), h('option', { value: '' }, '— Chưa phân công —'), freeGroups(ctx, b, m.role))
         : h('span.person', null, p.name),
       !hasDoc ? h('span.cert-pick') : editable
         ? select({ class: 'cert-pick', 'data-k': k('cert.' + m.id), 'aria-label': 'Bằng cấp sử dụng của ' + p.name, onchange: (e) => update((x) => {

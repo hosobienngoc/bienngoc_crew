@@ -64,7 +64,7 @@ input.missing{border:2px solid var(--bad);background:var(--badbg)}
 .boat-tabs{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
 button.tab.active{background:var(--brand);border-color:var(--brand);color:#fff;font-weight:600}
 .boat-detail{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:12px;align-items:start}
-.slot{display:grid;grid-template-columns:150px minmax(0,1.3fr) minmax(0,1fr) 170px 38px;grid-template-areas:"role person cert expiry remove";gap:8px;align-items:center;padding:5px 0;border-bottom:1px solid #f1ebeb}
+.slot{display:grid;grid-template-columns:146px minmax(0,1.5fr) minmax(0,1fr) 150px 38px;grid-template-areas:"role person cert expiry remove";gap:8px;align-items:center;padding:5px 0;border-bottom:1px solid #f1ebeb}
 .slot.head{font-size:12px;color:var(--muted);border-bottom-width:2px;padding-top:0}
 .slot>.role{grid-area:role;font-weight:600}.slot>.person{grid-area:person}.slot>select.person{padding:6px 10px}.slot>span.person{padding:0}.slot>.cert-pick{grid-area:cert}.slot>.expiry{grid-area:expiry}.slot>.remove{grid-area:remove}
 .slot select.role{border-color:transparent;background:#f6f2f2}
