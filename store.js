@@ -229,7 +229,7 @@
   /* Ngày đã chuyển sang file "Lưu trữ" chỉ để xem: chặn sửa ngay trên máy (máy chủ cũng chặn). */
   function archivedDayOf(op) {
     const cut = state.archivedBefore;
-    if (!cut) return '';
+    if (!cut || (state.user && state.user.role === 'admin')) return '';
     const d = op.type === 'trip.save' ? op.record && op.record.id : op.type === 'adjust.set' ? op.date : op.type === 'sheet.set' ? op.month + '-31' : '';
     return d && String(d) < cut ? String(d) : '';
   }
@@ -239,7 +239,7 @@
       const op = Object.assign({ opId: newId('op'), status: 'queued', at: Date.now() }, input);
       const oldDay = archivedDayOf(op);
       if (oldDay) {
-        api.onNote(`Ngày ${oldDay.slice(0, 10)} đã chuyển sang file "Lưu trữ", chỉ xem, không sửa được.`, 'warn');
+        api.onNote(`Ngày ${oldDay.slice(0, 10)} đã chuyển sang file "Lưu trữ", chỉ xem. Chỉ quản trị viên được sửa dữ liệu này.`, 'warn');
         continue;
       }
       if (isUpload(op)) {
