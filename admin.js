@@ -322,15 +322,16 @@
       for (const t of Object.values(archive.plan.tables)) for (const [y, n] of Object.entries(t.years)) years[y] = (years[y] || 0) + n;
       const pending = Object.values(years).reduce((n, x) => n + x, 0);
       const bad = Object.values(archive.plan.tables).reduce((n, t) => n + (t.bad || 0), 0);
+      const badFiles = archive.info.badFiles || 0;
       return h('div', { id: 'archiveBox' },
-        h('p.muted', null, `Bảng đang dùng chỉ giữ ${archive.info.months} tháng gần nhất (từ ${archive.plan.cut}). Chuyến và công sửa tay của thời gian trước đó được chuyển sang file Sheet riêng từng năm để chỉ xem; hệ thống tự làm việc này mỗi đêm. Bảng công trên ứng dụng chỉ xem được trong khoảng đang dùng; muốn xem năm cũ thì mở file lưu trữ.`),
+        h('p.muted', null, `Bảng đang dùng chỉ giữ một năm (hiện từ ${archive.plan.cut}); riêng tháng 1 giữ thêm cả năm trước để còn chốt công. Sang năm mới, chuyến và công sửa tay của năm trước tự chuyển sang file Sheet riêng tên "Lưu trữ <năm>" (chỉ để xem, có thêm trang tổng hợp số khách theo tháng và tàu). Bảng công trên ứng dụng chỉ xem được trong khoảng đang dùng; muốn xem năm cũ thì mở file lưu trữ.`),
         h('p', { id: 'archivePending' }, pending ? `Đang chờ chuyển: ${pending} dòng (${Object.entries(years).map(([y, n]) => `năm ${y}: ${n}`).join(', ')}).` : 'Không có dòng nào cần chuyển.'),
-        bad ? h('div.note.warn', { id: 'archiveBad' }, h('p', null, `Có ${bad} dòng chuyến hoặc công mang ngày sai (năm ngoài 2000–2100, thường do gõ dở ô ngày). Các dòng này không được đưa vào lưu trữ.`),
-          button('Xoá các dòng ngày sai', async () => {
-            if (!(await confirmBox('Xoá dòng ngày sai', `Hệ thống sao lưu trước, rồi xoá ${bad} dòng chuyến hoặc công có ngày sai. Dữ liệu ngày thật không bị ảnh hưởng.`, 'Xoá'))) return;
+        bad || badFiles ? h('div.note.warn', { id: 'archiveBad' }, h('p', null, [bad ? `Có ${bad} dòng chuyến hoặc công mang ngày sai (năm ngoài 2000–2100, thường do gõ dở ô ngày), không được đưa vào lưu trữ. ` : '', badFiles ? `Có ${badFiles} file lưu trữ mang năm sai (do bản cũ lỡ tạo) chỉ chứa dữ liệu ngày sai.` : ''].join('')),
+          button('Dọn dữ liệu ngày sai', async () => {
+            if (!(await confirmBox('Xoá dòng ngày sai', `Hệ thống sao lưu trước, rồi xoá ${bad} dòng có ngày sai và đưa ${badFiles} file lưu trữ sai năm vào thùng rác của Drive (còn khôi phục được 30 ngày). Dữ liệu ngày thật không bị ảnh hưởng.`, 'Xoá'))) return;
             try {
               const r = await Store.call('archive.cleanbad');
-              toast(`Đã xoá ${r.removed} dòng ngày sai.`, 'ok');
+              toast(`Đã xoá ${r.removed} dòng ngày sai${r.trashed ? ` và gỡ ${r.trashed} file lưu trữ sai năm` : ''}.`, 'ok');
               archive = null;
               await Store.sync();
               archiveLoad();
