@@ -73,7 +73,7 @@ button.tab.active{background:var(--brand);border-color:var(--brand);color:#fff;f
 .slot.empty{grid-template-areas:"role person person person person"}
 .slot>.expiry{white-space:nowrap;font-size:12px;line-height:1.25}
 .expiry.bad{color:var(--bad)}.expiry.warn{color:var(--warn)}
-.add-row{display:grid;grid-template-columns:auto minmax(0,1fr) minmax(0,1.3fr);gap:8px;align-items:center;margin-top:10px}
+.add-row{display:grid;grid-template-columns:auto minmax(220px,1fr) minmax(0,1.3fr);gap:8px;align-items:center;margin-top:10px}
 select.add{border-style:dashed}
 .crew-summary{margin-top:12px;border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:#fdfbfb}
 .crew-summary .ok{color:var(--ok)}.crew-summary ul{margin:6px 0;padding-left:20px}

@@ -200,20 +200,21 @@
   const group = (label, people, make) => (people.length ? h('optgroup', { label }, people.map(make)) : null);
   /* Người hợp chức danh của dòng đang chọn xếp trước. */
   const fits = (p, role) => !!role && C.qualifications(p).map(C.normRole).includes(C.normRole(role));
-  /* Danh sách chọn người cho một vị trí: người của tàu này trước, rồi người của tàu khác (không gồm văn phòng, dịch vụ).
-     Người đang được xếp ở tàu khác vẫn chọn được nhưng là "chuyển sang": chọn xong họ rời vị trí cũ, nên một người không bao giờ ở hai vị trí hay hai tàu. */
+  /* Ô chọn ở vị trí: chỉ người của CHÍNH tàu này (khu vực "Trên tàu") chưa được xếp vị trí nào, hợp chức danh xếp trước. */
   const freeGroups = (ctx, b, role) => {
-    const ok = ctx.data.crew.filter((p) => C.isBoatCrew(p) && C.employedOn(p, ctx.trip.id) && !ctx.away.has(p.id))
+    const list = ctx.data.crew.filter((p) => p.boatId === b.id && C.isBoatCrew(p) && C.employedOn(p, ctx.trip.id) && !ctx.away.has(p.id) && !ctx.assigned.has(p.id))
       .sort((x, y) => (fits(y, role) - fits(x, role)) || C.byName(x, y));
-    const star = (p) => (fits(p, role) ? '★ ' : '');
-    const free = ok.filter((p) => !ctx.assigned.has(p.id));
-    const busy = ok.filter((p) => ctx.assigned.has(p.id) && ctx.assigned.get(p.id).id !== b.id);
-    const busyLabel = (p) => `${star(p)}${p.name} · ${C.primaryRole(p)} · ${p.boatId === b.id ? '' : boatNameOf(ctx, p.boatId) + ' · '}đang ở ${ctx.assigned.get(p.id).name}`;
+    return [group('Thuyền viên của tàu (chưa bố trí)', list, (p) => opt(ctx, b, p, (fits(p, role) ? '★ ' : '') + `${p.name} · ${C.primaryRole(p)}`))];
+  };
+  /* Nút "+ Thêm vị trí khác / điều chuyển": người của tàu khác (không gồm văn phòng, dịch vụ), và người của tàu này đang ở tàu khác.
+     Chọn xong họ rời chỗ cũ, nên một người không bao giờ ở hai vị trí hay hai tàu. */
+  const transferGroups = (ctx, b) => {
+    const ok = ctx.data.crew.filter((p) => C.isBoatCrew(p) && C.employedOn(p, ctx.trip.id) && !ctx.away.has(p.id) && !(ctx.assigned.has(p.id) && ctx.assigned.get(p.id).id === b.id))
+      .sort(C.byName);
+    const label = (p) => `${p.name} · ${C.primaryRole(p)} · ${p.boatId === b.id ? 'tàu này' : boatNameOf(ctx, p.boatId)}${ctx.assigned.has(p.id) ? ' · đang ở ' + ctx.assigned.get(p.id).name : ' · chưa bố trí'}`;
     return [
-      group('Của tàu này (chưa bố trí)', free.filter((p) => p.boatId === b.id), (p) => opt(ctx, b, p, star(p) + personLabel(ctx, b, p))),
-      group('Của tàu này, đang ở tàu khác (chuyển về)', busy.filter((p) => p.boatId === b.id), (p) => opt(ctx, b, p, busyLabel(p))),
-      group('Tàu khác (chưa bố trí)', free.filter((p) => p.boatId !== b.id), (p) => opt(ctx, b, p, star(p) + personLabel(ctx, b, p))),
-      group('Tàu khác, đang được xếp (chuyển sang)', busy.filter((p) => p.boatId !== b.id), (p) => opt(ctx, b, p, busyLabel(p))),
+      group('Của tàu này, đang ở tàu khác (chuyển về)', ok.filter((p) => p.boatId === b.id), (p) => opt(ctx, b, p, label(p))),
+      group('Nhân viên tàu khác', ok.filter((p) => p.boatId !== b.id).sort((x, y) => (ctx.assigned.has(x.id) - ctx.assigned.has(y.id)) || C.byName(x, y)), (p) => opt(ctx, b, p, label(p))),
     ];
   };
   /* Đặt người vào một vị trí và gỡ họ khỏi mọi chỗ khác trong ngày. */
@@ -301,7 +302,7 @@
           delete addRole[b.id];
           ctx.save((t) => placeMember(t, b.id, p.id, role));
         },
-      }, h('option', { value: '' }, '— Chọn người —'), freeGroups(ctx, b)));
+      }, h('option', { value: '' }, '— Chọn người —'), transferGroups(ctx, b)));
   }
 
   function crewPanel(b, ctx) {
